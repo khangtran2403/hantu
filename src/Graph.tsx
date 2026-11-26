@@ -434,7 +434,7 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
         <span className="slot">
           {focus
             ? <><button className="sel" onClick={() => open(focus)}><b className="jp">{glyph(focus)}</b> {gloss(focus)}</button><button className="whole" onClick={() => setFocus(null)}>back<span className="long"> to the whole graph</span></button></>
-            : <span className="how sub small">Left to right by steps: basic parts, then what they build, then what those build. In each step: learning order, down each column.</span>}
+            : <span className="how sub small" aria-label="Left to right: parts, then what they build. Top to bottom: learning order."><span>→ parts, then what they build</span><span>↓ learning order</span></span>}
         </span>
         <span className="graph-key sub small">
           <svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="3" className="k" /></svg> kanji

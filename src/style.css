@@ -518,7 +518,11 @@ main:has(> .graph-wrap) { max-width: none; }
 .graph-bar .slot { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; white-space: nowrap; overflow: hidden; }
 .graph-bar .sel { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 15px; } @media (hover: hover) { .graph-bar .sel:hover { color: var(--accent); } }
 .graph-bar .sel b { font-weight: 400; font-size: 20px; margin-right: 4px; }
-.graph-bar .how { white-space: normal; line-height: 1.35; }
+/* how the whole graph is ordered: two marks with their words, on one line as the legend is; where the two do not fit
+   in a row the legend goes below it */
+.graph-bar:has(.how) { flex-wrap: wrap; row-gap: 2px; }
+.graph-bar .slot:has(.how) { flex: 1 0 auto; overflow: visible; }
+.graph-bar .how { display: flex; gap: 16px; white-space: nowrap; }
 .graph-bar .whole { flex: none; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 @media (hover: hover) { .graph-bar .whole:hover { color: var(--ink); } }
 .graph-bar .graph-key { flex: none; white-space: nowrap; }
@@ -574,9 +578,7 @@ main:has(> .graph-wrap) { max-width: none; }
    tightens; on a phone how the whole graph is ordered takes a line of its own, the legend the next */
 @media (max-width: 760px) { .graph-wrap { margin: 0 -16px; } .graph-bar { padding: 0 16px 6px; gap: 8px; } .graph-bar .whole .long { display: none; } }
 @media (max-width: 560px) {
-  .graph-bar { flex-wrap: wrap; }
   .graph-bar .slot { gap: 8px; }
-  .graph-bar .slot:has(.how) { flex-basis: 100%; }
   .graph-bar .graph-key { font-size: 12px; gap: 3px; }
   .graph-key svg { margin-left: 4px; }
 }
