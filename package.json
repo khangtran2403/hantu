@@ -6,11 +6,12 @@
   "type": "module",
   "scripts": {
     "data": "uv run scripts/build_data.py",
+    "cards": "uv run scripts/inkplate.py",
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "pnpm data && pnpm typecheck && pnpm test && pnpm build",
+    "check": "pnpm data && pnpm cards && pnpm typecheck && pnpm test && pnpm build",
     "verify": "sh scripts/verify.sh",
     "prepare": "git config core.hooksPath .githooks || true",
     "shots": "node scripts/shots.mjs",
