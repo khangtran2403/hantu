@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { COMP, KANJI, ORDER, gloss, reads } from './data'
 import { status, type Store } from './srs'
 import { BEGINNER, lam, levelOf, marks, mu, pOf } from './levels'
@@ -64,6 +64,13 @@ export function Browse({ store, open }: { store: Store; open: (el: string) => vo
     if (!q.trim()) return sorted.filter(shown)
     return sorted.map(el => [el, rank(el, q)] as const).filter(([el, r]) => r === 6 || (r > 0 && shown(el))).sort((a, b) => b[1] - a[1]).map(([el]) => el)
   }, [q, on, store, sorted])
+  // what was looked for, once the typing has rested a second, with how many it found
+  useEffect(() => {
+    const s = q.trim().slice(0, 40)
+    if (!s) return
+    const t = setTimeout(() => track('search', { q: s, n: list.length }), 1000)
+    return () => clearTimeout(t)
+  }, [q])
 
   return (
     <div className="browse">
@@ -75,7 +82,7 @@ export function Browse({ store, open }: { store: Store; open: (el: string) => vo
       {!list.length && <p className="sub none">{q.trim() ? `Nothing found for “${q.trim()}”${Object.values(on).every(Boolean) ? '' : ' among what is switched on'}.` : 'Everything is switched off.'}</p>}
       <div className={'cells' + (on.kanji ? '' : ' plain')}>
           {list.map(el => (
-            <button key={el} className={'cell ' + marks(store, el) + (KANJI[el] ? '' : ' part')} onClick={() => { track('browse', { el }); open(el) }}
+            <button key={el} className={'cell ' + marks(store, el) + (KANJI[el] ? '' : ' part')} onClick={() => { track('browse', { el, ...(q.trim() && { q: q.trim().slice(0, 40) }) }); open(el) }}
               style={byLevel && KANJI[el] && !store.cards[el] ? { '--p': pOf(store, el) } as React.CSSProperties : undefined}>
               <KanjiTip c={el} reading={mainReadings(el)} />
             </button>

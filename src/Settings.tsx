@@ -1,6 +1,6 @@
 import { empty, type Store } from './srs'
 import { read } from './past'
-import { events, setEvents } from './track'
+import { events, setEvents, track } from './track'
 import { notes, setNotes } from './notes'
 import { useState } from 'react'
 import { applyTheme, loadTheme, type Theme } from './theme'
@@ -29,6 +29,11 @@ export function Settings({ store, onReplace, autoSpeak, setAutoSpeak }: { store:
     if (s?.cards && s?.log) { onReplace(read(s, evs ?? [])); if (evs) setEvents(evs); if (own) setNotes(own) }
   })
   const [theme, setTheme] = useState<Theme>(loadTheme)
+  /** Another starting level, off the list or a number of one's own: logged when it is another than the one set. */
+  const begin = (l: { mu: number; T: number; label?: string }) => {
+    if (l.mu !== store.start?.mu) track('start', { mu: l.mu, ...(l.label && { level: l.label.split(', ')[0] }), in: 'settings' })
+    onReplace(startAt(store, l))
+  }
   return (
     <div className="settings">
       <label className="field">Colours
@@ -40,14 +45,14 @@ export function Settings({ store, onReplace, autoSpeak, setAutoSpeak }: { store:
       </label>
       <label className="toggle"><input type="checkbox" checked={autoSpeak} onChange={e => setAutoSpeak(e.target.checked)} /> read each new kanji aloud (browser's Japanese voice)</label>
       <label className="field">Start from
-        <select value={store.start && LEVELS.findIndex(l => l.mu === store.start?.mu) < 0 ? -1 : Math.max(0, LEVELS.findIndex(l => l.mu === store.start?.mu))} onChange={e => onReplace(startAt(store, LEVELS[+e.target.value]))}>
+        <select value={store.start && LEVELS.findIndex(l => l.mu === store.start?.mu) < 0 ? -1 : Math.max(0, LEVELS.findIndex(l => l.mu === store.start?.mu))} onChange={e => begin(LEVELS[+e.target.value])}>
           {LEVELS.map((l, i) => <option key={l.label} value={i}>{l.label}</option>)}
           {LEVELS.findIndex(l => l.mu === store.start?.mu) < 0 && store.start && <option value={-1} disabled>your own guess</option>}
         </select>
         or about
         <input className="num" type="number" min={0} max={2136} step={50} placeholder="1200"
-          onKeyDown={e => { if (e.key === 'Enter') onReplace(startAt(store, { mu: +e.currentTarget.value, T })) }}
-          onBlur={e => e.currentTarget.value && onReplace(startAt(store, { mu: +e.currentTarget.value, T }))} /> kanji
+          onKeyDown={e => { if (e.key === 'Enter') begin({ mu: +e.currentTarget.value, T }) }}
+          onBlur={e => { if (e.currentTarget.value) begin({ mu: +e.currentTarget.value, T }) }} /> kanji
       </label>
       <label className="field">Next kanji
         <select value={store.tau ?? 0} onChange={e => onReplace({ ...store, tau: +e.target.value })}>

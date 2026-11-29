@@ -47,7 +47,7 @@ export default function App() {
     return () => removeEventListener('keydown', esc)
   }, [])
 
-  const open = (el: string, word?: Word) => { hideTip(); track('open', { el, ...(word && { word: word.w }) }); setPeek(p => p[p.length - 1]?.el === el ? p : [...p, { el, word }]) }
+  const open = (el: string, word?: Word) => { hideTip(); track('open', { el, tab, ...(word && { word: word.w }) }); setPeek(p => p[p.length - 1]?.el === el ? p : [...p, { el, word }]) }
 
   const top = peek[peek.length - 1]
   const can = reach(store, now), pct = { meaning: Math.round(can.meaning * 100), reading: Math.round(can.reading * 100) }

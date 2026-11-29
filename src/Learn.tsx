@@ -25,16 +25,18 @@ export function Learn({ store, setStore, open, autoSpeak }: Props) {
     if (!cur || !asks(s, cur.kind)) setCur(ask(s, Date.now()))
   }
   const left = useMemo(() => upcoming(store, store.tau ?? 0), [store.cards, store.mu, store.T, store.tau])
+  /** The level picked on the first screen. */
+  const begin = (l: typeof LEVELS[number]) => { track('start', { mu: l.mu, level: l.label.split(', ')[0], in: 'learn' }); done(startAt(store, l)) }
 
   if (!store.start && !Object.keys(store.cards).length) return (
     <div className="start">
       <p>How many kanji do you know already?</p>
-      <button className="next" onClick={() => done(startAt(store, LEVELS[0]))}>none yet</button>
+      <button className="next" onClick={() => begin(LEVELS[0])}>none yet</button>
       <div className="lists">
         {['JLPT', 'kentei'].map(kind => (
           <div key={kind}>
             {LEVELS.filter(l => l.label.startsWith(kind)).map(l => (
-              <button key={l.label} className="next" onClick={() => done(startAt(store, l))}>{l.label.split(', ')[0].replace(kind + ' ', '')}<span className="n">{l.label.split(', ')[1]}</span></button>
+              <button key={l.label} className="next" onClick={() => begin(l)}>{l.label.split(', ')[0].replace(kind + ' ', '')}<span className="n">{l.label.split(', ')[1]}</span></button>
             ))}
           </div>
         ))}

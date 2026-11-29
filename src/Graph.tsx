@@ -3,6 +3,7 @@ import { COMP, KANJI, POS, gloss } from './data'
 import type { Store } from './srs'
 import { standing } from './levels'
 import { STROKES, treeOf } from './Card'
+import { track } from './track'
 import { Legend } from './Legend'
 
 /*
@@ -322,6 +323,13 @@ type Tip = { x: number; y: number; node?: N; link?: L; ends?: N; leaf?: string }
 
 export function Graph({ store, open }: { store: Store; open: (el: string) => void }) {
   const [focus, setFocus] = useState<string | null>(null)
+  const focusRef = useRef(focus)
+  focusRef.current = focus
+  /** A node's own graph, or back to the whole one (null): logged when it is another than the one on show. */
+  const see = (el: string | null) => { if (el !== focusRef.current) track('graph', { el }); setFocus(el) }
+  // the view moved under the hand (a drag, the wheel, two fingers): logged once it has rested a second, with how far in it is
+  const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const moved = (how: 'drag' | 'zoom') => { clearTimeout(rest.current); rest.current = setTimeout(() => track('pan', { how, k: +panNow.current.k.toFixed(2), el: focusRef.current }), 1000) }
   const ref = useRef<HTMLDivElement>(null)
   // the window when the tab opens (below the top bar and the graph's own), so that a graph is laid out to fill it
   const [win] = useState(() => ({ w: innerWidth, h: Math.max(200, innerHeight - 110) }))
@@ -386,8 +394,9 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
       const r = el.getBoundingClientRect()
       setGlide(false)
       zoom(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX - r.left, e.clientY - r.top)
+      moved('zoom')
     }
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.peek')) setFocus(null) }  // with a card open, Escape closes the card
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.peek')) see(null) }  // with a card open, Escape closes the card
     const resize = () => setPan(clamp)
     el.addEventListener('wheel', wheel, { passive: false })
     addEventListener('keydown', esc)
@@ -409,7 +418,7 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
       f.set(e.pointerId, [e.clientX, e.clientY])
       const [c, d2] = [...f.values()], now = Math.hypot(c[0] - d2[0], c[1] - d2[1])
       if (drag.current) drag.current.moved = true
-      if (was > 0) zoom(now / was, (c[0] + d2[0]) / 2 - r.left, (c[1] + d2[1]) / 2 - r.top)
+      if (was > 0) { zoom(now / was, (c[0] + d2[0]) / 2 - r.left, (c[1] + d2[1]) / 2 - r.top); moved('zoom') }
       return
     }
     const d = drag.current
@@ -419,6 +428,7 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
       if (!d.moved) return
       d.x = e.clientX; d.y = e.clientY
       setPan(v => clamp({ ...v, x: v.x + dx, y: v.y + dy }))
+      moved('drag')
       return
     }
     const r = ref.current!.getBoundingClientRect()
@@ -426,15 +436,21 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
     setTip(hit && { ...hit, x: e.clientX - r.left, y: e.clientY - r.top })
   }
   // a click shows the node's own graph; a click on the node whose graph it is opens its card, as "its card" in the bar does
-  const click = (id: string) => id === focus ? open(id) : setFocus(id)
+  const click = (id: string) => id === focus ? open(id) : see(id)
   const hot = tip?.node?.id ?? tip?.ends?.id ?? tip?.leaf ?? null
+  // what the pointer rests on for half a second or more, logged as a card's tooltip is
+  useEffect(() => {
+    if (!hot) return
+    const since = Date.now()
+    return () => { if (Date.now() - since >= 500) track('tip', { c: hot, ms: Date.now() - since, in: 'graph' }) }
+  }, [hot])
 
   return (
     <div className="graph-wrap">
       <div className="graph-bar">
         <span className="slot">
           {focus
-            ? <><button className="sel" onClick={() => open(focus)}><b className="jp">{glyph(focus)}</b> {gloss(focus)}</button><button className="go" onClick={() => open(focus)}>its card</button><button className="go" onClick={() => setFocus(null)}>back<span className="long"> to the whole graph</span></button></>
+            ? <><button className="sel" onClick={() => open(focus)}><b className="jp">{glyph(focus)}</b> {gloss(focus)}</button><button className="go" onClick={() => open(focus)}>its card</button><button className="go" onClick={() => see(null)}>back<span className="long"> to the whole graph</span></button></>
             : <span className="how sub small" aria-label="Left to right: parts, then what they build. Top to bottom: learning order."><span>→ parts, then what they build</span><span>↓ learning order</span></span>}
         </span>
         <Legend />
@@ -442,7 +458,7 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
     <div className={'graph' + (moving ? ' moving' : '')} ref={ref}
       onPointerDown={e => { if (e.pointerType === 'mouse') e.preventDefault(); fingers.current.set(e.pointerId, [e.clientX, e.clientY]); drag.current = { x: e.clientX, y: e.clientY, moved: fingers.current.size > 1 }; setGlide(false); setTip(null) }}
       onPointerMove={move}
-      onPointerUp={e => { fingers.current.delete(e.pointerId); const d = drag.current; drag.current = null; const hit = at(e); if (!d || d.moved) return; if (hit?.node || hit?.ends) click((hit.node ?? hit.ends)!.id); else if (hit?.leaf) open(hit.leaf); else if (!hit) setFocus(null) }}  // a kanji nothing is built from has no graph of its own: its card. A click on nothing: back to the whole graph, as the card drawer closes
+      onPointerUp={e => { fingers.current.delete(e.pointerId); const d = drag.current; drag.current = null; const hit = at(e); if (!d || d.moved) return; if (hit?.node || hit?.ends) click((hit.node ?? hit.ends)!.id); else if (hit?.leaf) open(hit.leaf); else if (!hit) see(null) }}  // a kanji nothing is built from has no graph of its own: its card. A click on nothing: back to the whole graph, as the card drawer closes
       onPointerLeave={e => { fingers.current.delete(e.pointerId); drag.current = null; setTip(null) }}
       onPointerCancel={e => { fingers.current.delete(e.pointerId); drag.current = null }}>
       <svg role="img" aria-label="Kanji and the parts they are built from">

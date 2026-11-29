@@ -310,11 +310,18 @@ function Popularity({ ch }: { ch: string }) {
 function Note({ el }: { el: string }) {
   const [text, setText] = useState(() => notes()[el] ?? '')
   const ref = useRef<HTMLTextAreaElement>(null)
+  // logged when the field is left changed: how long the note is and was, never what it says
+  const was = useRef(text)
+  const left = () => {
+    const [a, b] = [was.current, text].map(s => [...s.trim()].length)
+    if (text.trim() !== was.current.trim()) track('note', { el, len: b, was: a, notes: Object.keys(notes()).length })
+  }
   // as tall as what is in it
   useLayoutEffect(() => { const t = ref.current!; t.style.height = '0'; t.style.height = t.scrollHeight + 'px' }, [text])
   return (
     <textarea ref={ref} className="note" rows={1} value={text} placeholder="your own mnemonic" aria-label="your own mnemonic"
       onChange={e => { setText(e.target.value); setNote(el, e.target.value) }}
+      onFocus={() => { was.current = text }} onBlur={left}
       onKeyDown={e => { e.stopPropagation(); if ((e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() } }} />
   )
 }
