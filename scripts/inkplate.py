@@ -2,23 +2,24 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow", "fonttools"]
 # ///
-"""Kanji cards for an e-paper frame (Inkplate 5 V2, 1280x720, 8 greys): public/inkplate/<n>.png,
-n in order of frequency, and weights.bin, from which the frame draws one (see the frame's firmware).
+"""A kanji's card for an e-paper frame, drawn from its record in the API (scripts/api.py): a reference, for the
+Inkplate 5 V2 (1280x720, eight greys) and to start from for another display. It is no part of the build: a frame
+fetches the record and draws the card itself, in this layout.
 
 Left: the kanji, and under it its parts, each with its own parts under it. Right: the keyword, the readings,
 and the most used words, each with its reading above it and, beside it, its meaning over what its kanji say
 one by one.
 
-uv run scripts/inkplate.py [--n 2136] [--temperature 1.5]
+uv run scripts/inkplate.py 幕 月 [--api https://p.migdal.pl/kanly/api] [--out cards]
+    writes cards/幕.png and cards/月.png; --api public/api reads the records built here (pnpm api)
 """
 import argparse
 import functools
-from collections import Counter
+import itertools
 import json
 import re
-import struct
+import urllib.parse
 import urllib.request
-from multiprocessing import Pool
 from pathlib import Path
 
 from fontTools.ttLib import TTFont
@@ -38,7 +39,7 @@ def u(v):
 
 RAW = Path(__file__).resolve().parent.parent / "data/raw/fonts"
 GF = "https://github.com/google/fonts/raw/5026800714d07231937d92eb4cceabf06e05d74e/ofl/"
-FONTS = {  # free fonts, so CI renders what a Mac does
+FONTS = {  # free fonts, so the card is the same on every computer
     "NotoSansJP.ttf": GF + "notosansjp/NotoSansJP%5Bwght%5D.ttf",
     "NunitoSans.ttf": GF + "nunitosans/NunitoSans%5BYTLC,opsz,wdth,wght%5D.ttf",
     # parts that are no Japanese character, in the same design: 业 习 龶 … and, beyond the first plane, 𠂇 𧘇 𢆉 …
@@ -83,8 +84,28 @@ def lat(size, bold=False):
     return font(LATIN, u(size), "SemiBold" if bold else "Regular")
 
 
+CJK_FROM = 0x2E80  # from here on a character is Japanese, whatever text it stands in
+
+
+def spans(s, f):
+    """The text as (piece, font). The Latin font has no Japanese, and a meaning may quote some (月に一度):
+    that is set in the Japanese font."""
+    if Path(f.path).name != LATIN:
+        return [(s, f)]
+    return [("".join(piece), font(CJK[0], f.size, "Regular") if cjk else f)
+            for cjk, piece in itertools.groupby(s, lambda c: ord(c) >= CJK_FROM)]
+
+
 def text_w(d, s, f):
-    return d.textlength(s, font=f)
+    return sum(d.textlength(t, font=g) for t, g in spans(s, f))
+
+
+def draw_text(d, x, base, s, f, fill):
+    """From x on a baseline; returns where it ends."""
+    for t, g in spans(s, f):
+        d.text((x, base), t, font=g, fill=fill, anchor="ls")
+        x += d.textlength(t, font=g)
+    return x
 
 
 # A line is a list of (text, font, fill) runs drawn on one baseline.
@@ -107,8 +128,7 @@ def runs_w(d, runs):
 
 def draw_line(d, x, base, runs):
     for t, f, fill in runs:
-        d.text((x, base), t, font=f, fill=fill, anchor="ls")
-        x += text_w(d, t, f)
+        x = draw_text(d, x, base, t, f, fill)
     return x
 
 
@@ -131,30 +151,25 @@ class Stack:
 STROKES = set("丿丨丶亅乙㇒㇏乚")
 
 
-def part_name(p):
-    name = KANJI[p]["keyword"] if p in KANJI else COMPS.get(p, {}).get("meaning", "")
-    return name.split(";")[0]
-
-
 def parts_tree(k, deep):
     """The kanji's parts; with deep, under each part its own, when it has two or more that are not single
     strokes (so a radical form such as 彳, which KanjiVG splits into 亻 and a stroke, stays whole)."""
-    return [(p["el"], [q["el"] for q in p["kids"]] if deep and sum(q["el"] not in STROKES for q in p["kids"]) >= 2 else [])
+    return [(p, p["kids"] if deep and sum(q["el"] not in STROKES for q in p["kids"]) >= 2 else [])
             for p in k["tree"]["kids"]]
 
 
-def node(d, el, s):
+def node(d, p, s):
     """A part as it stands in the tree: its glyph, and under it its name on one line or two."""
-    g, lf = jp(34 * s, el if len(el) == 1 else None), lat(17 * s)
-    name, lines = part_name(el), None
-    words = name.split()
+    el, name = p["el"], p["name"]
+    g, lf = jp(34 * s, el), lat(17 * s)
+    words, lines = name.split(), None
     if text_w(d, name, lf) > u(66 * s) and len(words) > 1:
         cut = min(range(1, len(words)), key=lambda i: max(text_w(d, " ".join(words[:i]), lf), text_w(d, " ".join(words[i:]), lf)))
         lines = [" ".join(words[:cut]), " ".join(words[cut:])]
     lines = lines or [name]
     gh, lh = u(34 * s), u(20 * s)
-    return {"el": el if len(el) == 1 else "◌", "g": g, "lf": lf, "lines": lines, "gh": gh, "lh": lh,
-            "w": max(text_w(d, el, g) if len(el) == 1 else gh, *(text_w(d, l, lf) for l in lines)),
+    return {"el": el, "g": g, "lf": lf, "lines": lines, "gh": gh, "lh": lh,
+            "w": max(text_w(d, el, g), *(text_w(d, l, lf) for l in lines)),
             "h": gh + u(3 * s) + lh * len(lines)}
 
 
@@ -169,8 +184,8 @@ def tree_layout(d, k, lw):
             continue
         gap, gap1 = u(10 * s), u(26 * s)
         items = []
-        for el, kids in tree:
-            p, ks = node(d, el, s), [node(d, q, s * SUB) for q in kids]
+        for part, kids in tree:
+            p, ks = node(d, part, s), [node(d, q, s * SUB) for q in kids]
             kw = sum(n["w"] for n in ks) + gap * (len(ks) - 1) if ks else 0
             items.append((p, ks, max(p["w"], kw), kw))
         total = sum(it[2] for it in items) + gap1 * (len(items) - 1)
@@ -205,62 +220,11 @@ def draw_tree(d, k, cx, lw, bottom):
     return y1 - u(12)
 
 
-# ---- words -------------------------------------------------------------------------
-
-ROMA = dict((p[0], p[1:]) for p in (
-    "あa いi うu えe おo かka きki くku けke こko さsa しshi すsu せse そso たta ちchi つtsu てte とto なna にni ぬnu ねne のno "
-    "はha ひhi ふfu へhe ほho まma みmi むmu めme もmo やya ゆyu よyo らra りri るru れre ろro わwa ゐi ゑe をo んn "
-    "がga ぎgi ぐgu げge ごgo ざza じji ずzu ぜze ぞzo だda ぢji づzu でde どdo ばba びbi ぶbu べbe ぼbo ぱpa ぴpi ぷpu ぺpe ぽpo "
-    "ぁa ぃi ぅu ぇe ぉo ゔvu").split())
-YOON = {"ゃ": "a", "ゅ": "u", "ょ": "o"}
-HAN = re.compile(r"[一-鿿々]")
-
-
-def romaji(r):
-    """Kana in Hepburn romaji, as src/data.ts has it."""
-    s = "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in re.sub(r"[.\-]", "", r))
-    out, i = "", 0
-    while i < len(s):
-        c, nxt = s[i], s[i + 1:i + 2]
-        if c == "っ":
-            n = romaji(s[i + 1:i + 3])
-            out += "t" if n.startswith("ch") else n[:1]
-        elif c == "ー":
-            out += out[-1:]
-        elif nxt in YOON:
-            base = ROMA.get(c, c)
-            out += (base[:-1] if base in ("shi", "chi", "ji") else base[:-1] + "y") + YOON[nxt]
-            i += 1
-        else:
-            out += "n'" if c == "ん" and re.match("[aiueoy]", ROMA.get(nxt, "")) else ROMA.get(c, c)
-        i += 1
-    return out
-
-
-def literal(w):
-    """What the parts of a word say, from what each kanji means in it, as the site's card has it (WordRow in
-    src/Card.tsx): 日本 sun-origin, with kana between kanji in romaji, 思い出 think-(i)-out; kanji there for
-    their sound alone are one (sound). A word of one kanji has no parts to put together, and none."""
-    senses = w.get("senses")
-    if not senses or len(senses) != len(HAN.findall(w["w"])):
-        return w.get("lit")
-    out, k = [], 0
-    for i, (part, _) in enumerate(w["furigana"]):
-        if not HAN.search(part):
-            if out and any(HAN.search(p) for p, _ in w["furigana"][i + 1:]):
-                out.append(f"({romaji(part)})")
-            continue
-        for c in part:
-            if HAN.match(c):
-                if not (senses[k] == "(sound)" and out and out[-1] == "(sound)"):
-                    out.append(senses[k])
-                k += 1
-    return "-".join(out) if len(senses) > 1 or w.get("special") or "(sound)" in out else w.get("lit")
-
-
 # ---- the card -----------------------------------------------------------------------
 
-def render(ch, k, rank):
+def render(k):
+    """The card of a kanji, from its record in the API."""
+    ch = k["kanji"]
     im = Image.new("L", (W, H), PAPER)
     d = ImageDraw.Draw(im)
     M = u(30)                   # outer margin
@@ -280,7 +244,7 @@ def render(ch, k, rank):
     st = Stack(d, x0, M)
 
     # header box: keyword left, rank and grade right on the same baseline
-    meta = f"#{rank}" + (f"  grade {k['grade']}" if k.get("grade") else "")
+    meta = f"#{k['rank']}" + (f"  grade {k['grade']}" if k.get("grade") else "")
     room = xr - x0 - text_w(d, meta, lat(18)) - u(20)
     size = 44
     while text_w(d, k["keyword"], lat(size, bold=True)) > room and size > 24:
@@ -293,9 +257,9 @@ def render(ch, k, rank):
         st.line([(", ".join(k["also"][:4]), lat(22), MUTED)], gap_before=u(16))
 
     # readings, one line, share after each
-    # (most used first; those that do not fit the line are left out)
+    # (the record has the most used first; those that do not fit the line are left out)
     runs = []
-    for r in sorted(k["readings"], key=lambda r: -r["share"]):
+    for r in k["readings"]:
         if r["share"] < 0.02:
             continue
         stem, _, oku = r["r"].partition(".")
@@ -313,7 +277,7 @@ def render(ch, k, rank):
     (fu, fd), (wu, wd) = extent(ff), extent(fw)
     row, gap = fu + fd + u(4) + wu + wd, u(18)
     room = H - M - st.y - u(34)
-    words = sorted(k["words"], key=lambda w: -w["f"])[:max(2, min(4, int((room + gap) // (row + gap))))]
+    words = k["words"][:max(2, min(4, int((room + gap) // (row + gap))))]  # the record has the most used first
 
     def layout(w):
         """Base characters stay contiguous; each ruby is centred over its base,
@@ -333,7 +297,6 @@ def render(ch, k, rank):
     gx = x0 + max((l[2] for l in lay), default=0) + u(30)
     wide = xr - gx
     y = H - M - len(words) * row - gap * max(len(words) - 1, 0)
-    literals = 0
     for w, (bases, rubies, _) in zip(words, lay):
         rbase = y + fu
         wbase = rbase + fd + u(4) + wu
@@ -342,7 +305,7 @@ def render(ch, k, rank):
         for bx, b in bases:
             d.text((x0 + bx, wbase), b, font=fw, fill=INK, anchor="ls")
         # a gloss that does not fit loses its last ";" senses, then its brackets, then size
-        gloss, gs, lit, ls = w["g"], 22, literal(w), 17
+        gloss, gs, lit, ls = w["g"], 22, w.get("lit"), 17
         while text_w(d, gloss, lat(gs)) > wide and ";" in gloss:
             gloss = gloss.rsplit(";", 1)[0]
         if text_w(d, gloss, lat(gs)) > wide:
@@ -350,67 +313,39 @@ def render(ch, k, rank):
         while text_w(d, gloss, lat(gs)) > wide and gs > 14:
             gs -= 1
         cap = -lat(gs).getbbox("H", anchor="ls")[1]
-        d.text((gx, wbase - wu + cap), gloss, font=lat(gs), fill=MUTED, anchor="ls")
+        draw_text(d, gx, wbase - wu + cap, gloss, lat(gs), MUTED)
         if lit:
             while text_w(d, lit, lat(ls)) > wide and ls > 12:
                 ls -= 1
-            d.text((gx, wbase), lit, font=lat(ls), fill=LIGHT, anchor="ls")
-            literals += 1
+            draw_text(d, gx, wbase, lit, lat(ls), LIGHT)
         y += row + gap
 
     # quantize to the panel's shades
     step = 255 / (LEVELS - 1)
-    return im.point(lambda v: round(round(v / step) * step)), {"words": len(words), "kanji": big.size, "literals": literals}
+    return im.point(lambda v: round(round(v / step) * step))
 
 
-def margins(im):
-    """Where a card has ink it should not: in its outer margins, or between its two columns."""
-    boxes = {"right": (W - 12, 0, W, H), "bottom": (0, H - 8, W, H), "top": (0, 0, W, 8), "left": (0, 0, 12, H),
-             "gutter": (u(413), 0, u(436), H)}
-    return [name for name, box in boxes.items() if im.crop(box).getextrema()[0] < 200]
-
-
-def job(args):
-    i, ch, out = args
-    im, note = render(ch, KANJI[ch], i + 1)
-    im.save(out / f"{i}.png", optimize=True)
-    return ch, margins(im), note
-
-
-def init(data):
-    global KANJI, COMPS
-    d = json.load(open(data))
-    KANJI, COMPS = d["kanji"], d["components"]
+def record(api, ch):
+    """A kanji's record: from the API on the web, or from a folder that holds it."""
+    if api.startswith(("http://", "https://")):
+        with urllib.request.urlopen(f"{api.rstrip('/')}/kanji/{urllib.parse.quote(ch)}.json") as r:
+            return json.load(r)
+    return json.loads((Path(api) / "kanji" / f"{ch}.json").read_text(encoding="utf-8"))
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--n", type=int, default=None, help="only the n most frequent")
-    ap.add_argument("--data", default="src/data/kanji.json")
-    ap.add_argument("--out", default="public/inkplate")
-    ap.add_argument("--temperature", type=float, default=1.5, help="p ∝ freq^(1/T)")
+    ap.add_argument("kanji", nargs="+")
+    ap.add_argument("--api", default="https://p.migdal.pl/kanly/api", help="the API: its address, or a folder with it (public/api)")
+    ap.add_argument("--out", default="cards")
     a = ap.parse_args()
 
     fetch_fonts()
-    init(a.data)
-    top = sorted(KANJI, key=lambda c: -KANJI[c]["freq"])[: a.n]
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    with Pool(initializer=init, initargs=(a.data,)) as pool:
-        done = pool.map(job, [(i, ch, out) for i, ch in enumerate(top)], chunksize=16)
-    spilt = [(ch, where) for ch, where, _ in done if where]
-    by_words = Counter(note["words"] for *_, note in done)
-    json.dump([{"k": c, "f": KANJI[c]["freq"]} for c in top], open(out / "index.json", "w"), ensure_ascii=False)
-    # weights.bin: uint32 n, then n float32 running totals of freq^(1/T), little-endian
-    acc, cum = 0.0, []
-    for c in top:
-        acc += KANJI[c]["freq"] ** (1 / a.temperature)
-        cum.append(acc)
-    (out / "weights.bin").write_bytes(struct.pack(f"<I{len(cum)}f", len(cum), *cum))
-    print(f"{len(top)} cards in {out}/; words on a card: {dict(sorted(by_words.items()))}; "
-          f"smallest kanji {min(note['kanji'] for *_, note in done)} px; "
-          f"{sum(note['literals'] for *_, note in done)} words say what their kanji mean"
-          + (f"; INK OUTSIDE ITS BOX in {len(spilt)}: {spilt[:20]}" if spilt else ""))
+    for ch in "".join(a.kanji):
+        render(record(a.api, ch)).save(out / f"{ch}.png", optimize=True)
+        print(out / f"{ch}.png")
 
 
 if __name__ == "__main__":

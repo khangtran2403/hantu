@@ -27,6 +27,7 @@ export default defineConfig(({ command, isPreview }) => ({
     },
     workbox: {
       globPatterns: ['**/*.{js,css,html}'],
+      navigateFallbackDenylist: [/\/api\//],  // the API's files are themselves, not the app: opened in a browser, 幕.json is JSON
       maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,  // the kanji data is one ~5 MB chunk
       cleanupOutdatedCaches: true,
       skipWaiting: true,  // a new version takes over at once (set by hand: the plugin does it only with its own register script)
