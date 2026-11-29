@@ -11,6 +11,8 @@ type Cov = ReturnType<typeof reach>
 larger than the text) and say what they show on the axes, not in a key. */
 const W = 400, H = 214, P = { l: 38, r: 14, t: 24, b: 38 }
 const N = Object.keys(KANJI).length
+/** The lead's example: a kanji, then its two parts. */
+const EXAMPLE = ['照', '昭', '灬']
 const x = (i: number) => P.l + (i / N) * (W - P.l - P.r)
 const y = (v: number) => H - P.b - v * (H - P.t - P.b)
 const at = (e: React.MouseEvent<SVGSVGElement>) => {
@@ -121,7 +123,7 @@ function LevelChart({ store }: { store: Store }) {
 const TOP = 10
 
 const Kanji = ({ s, open }: { s: string[]; open: Open }) =>
-  <>{s.map(c => <button key={c} className="kbtn" onClick={() => open(c)}>{KANJI[c] ? <KanjiTip c={c} reading={mainReadings(c)} /> : c}</button>)}</>
+  <>{s.map(c => <button key={c} className="kbtn" onClick={() => open(c)}><KanjiTip c={c} reading={mainReadings(c)} /></button>)}</>
 
 /** How Kanly works, said plainly for the person using it, in three groups (no labels, only space between them), each set side by side where there is room:
  * you (what you can read, your level), how it works (quiz and card, reviews, data), kanji in numbers (the common parts
@@ -142,7 +144,9 @@ export function About({ store, open }: { store: Store; open: Open }) {
   const read = <p>{Math.max(cov.meaning, cov.reading) > 0.005 && <>Of the kanji in text you know the meaning of {Math.round(cov.meaning * 100)}% and the reading of {Math.round(cov.reading * 100)}%. </>}Half of it is the {need(.5)} most written kanji, 90% the {need(.9)} most written.</p>
   return (
     <div className="about">
-      <p className="lead">Kanly is for learning the {N} jōyō kanji, each shown as its parts: <span className="jp">照 = 昭 + 灬</span>.</p>
+      {/* the example names each thing as its card does: 照 illuminate = 昭 shining + 灬 fire */}
+      <p className="lead">Kanly is for learning the {N} jōyō kanji, each shown as its parts: {EXAMPLE.map((el, i) =>
+        <span key={el}>{i > 0 && (i === 1 ? ' = ' : ' + ')}<span className="term"><span className="jp">{el}</span> {gloss(el)}</span></span>)}.</p>
 
       {placed ? (
         <div className="cols">

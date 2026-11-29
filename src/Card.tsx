@@ -178,7 +178,7 @@ export function TipLayer() {
   const general = tip.general ?? gloss(tip.c)
   return (
     <div className={'ktip' + (tip.word ? ' word' : '')} role="tooltip" ref={box} style={{ left: tip.x, top: tip.y }}>
-      <b>{tip.c}</b>
+      <b>{tip.word ? tip.c : <Glyph el={tip.c} />}</b>
       <span className="km">{tip.sense ?? general}{!tip.word && tip.sense && tip.sense !== general && <span className="kk">{general}</span>}</span>
       {tip.reading && <span className="kr">{tip.reading}</span>}
     </div>
@@ -186,17 +186,17 @@ export function TipLayer() {
 }
 
 /** A kanji that shows itself, its meaning (in this word when known: 本 in 日本 is "origin", not "book") and its reading
- * here: while a mouse is over it (a click leaves it up), or, on a touch screen, from a tap until the next tap elsewhere.
+ * here, or a part that shows itself and its name: while a mouse is over it (a click leaves it up), or, on a touch screen, from a tap until the next tap elsewhere.
  * Opening a card takes it down (App's open). of: for 々, the kanji it repeats (方 in 方々), ofSense: what that one
  * means in the word: no kanji itself, 々 shows them in the brackets. */
 export function KanjiTip({ c, reading, sense, className, of, ofSense }: { c: string; reading?: string; sense?: string; className?: string; of?: string; ofSense?: string }) {
   const repeats = c === '々' && of && KANJI[of] ? of : undefined
-  if (!KANJI[c] && !repeats) return <span className={className}>{c}</span>
+  if (!KANJI[c] && !COMP[c] && !repeats) return <span className={className}>{c}</span>
   const show = (e: React.SyntheticEvent<HTMLSpanElement>, tap: boolean) => {
     const r = e.currentTarget.getBoundingClientRect()
     showTip({ c, reading, sense: repeats ? sense ?? 'repeat' : sense, general: repeats && `${repeats} ${ofSense ?? gloss(repeats)}`, at: e.currentTarget, x: r.left + r.width / 2, y: r.top, below: r.bottom, tap })
   }
-  return <span className={'kt' + (className ? ' ' + className : '')} onPointerEnter={e => { if (hovers(e)) show(e, false) }} onPointerLeave={e => { if (hovers(e)) hideTip() }} onClick={e => { if (tapped()) show(e, true) }}>{c}</span>
+  return <span className={'kt' + (className ? ' ' + className : '')} onPointerEnter={e => { if (hovers(e)) show(e, false) }} onPointerLeave={e => { if (hovers(e)) hideTip() }} onClick={e => { if (tapped()) show(e, true) }}><Glyph el={c} /></span>
 }
 
 /** A word in a text, with the tooltip a kanji has, about the word as it stands there: the word, what it means, how it

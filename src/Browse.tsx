@@ -1,14 +1,11 @@
 import { useMemo, useState } from 'react'
 import { COMP, KANJI, ORDER, gloss, reads } from './data'
-import type { Store } from './srs'
+import { status, type Store } from './srs'
 import { BEGINNER, lam, levelOf, marks, mu, pOf } from './levels'
-import { Glyph, KanjiTip, mainReadings } from './Card'
+import { KanjiTip, mainReadings } from './Card'
 import { track } from './track'
+import { Legend, type Mark } from './Legend'
 
-const SHOW = ['kanji and parts', 'kanji only', 'non-kanji parts', 'seen by me'] as const
-const SORT = ['easiest first', 'in learning order'] as const
-type Show = typeof SHOW[number]
-type Sort = typeof SORT[number]
 
 /** What a search looks through: every meaning the card or the dictionary gives, as terms (day; sun is two), and the readings. */
 const INDEX = new Map<string, { terms: string[]; readings: string[] }>()
@@ -49,36 +46,38 @@ function words(s: string) { return s.split(/[^a-z0-9']+/).filter(Boolean) }
 
 export function Browse({ store, open }: { store: Store; open: (el: string) => void }) {
   const [q, setQ] = useState('')
-  const [show, setShow] = useState<Show>(() => location.hash === '#kanji/seen' ? 'seen by me' : mu(store) > BEGINNER ? 'kanji only' : 'kanji and parts')
-  const [sort, setSort] = useState<Sort>(() => mu(store) > BEGINNER ? 'easiest first' : 'in learning order')
-  const byLevel = sort === 'easiest first'
+  // what is shown: the tiles drawn with each mark of the legend that is switched on. What has no card yet is a kanji or
+  // a part; who starts beyond a beginner is not shown the parts they have not met; #kanji/seen is what has a card
+  const [on, setOn] = useState<Record<Mark, boolean>>(() => {
+    const seen = location.hash === '#kanji/seen'
+    return { kanji: !seen, part: !seen && mu(store) <= BEGINNER, known: true, learning: true }
+  })
+  // one order, the one that fits the learner: for a beginner the order things are taught in; for who starts further on,
+  // from what they most likely know to what they least likely do (an unseen kanji's ink says how likely)
+  const byLevel = mu(store) > BEGINNER
   // a part is as hard as the easiest kanji using it, so parts sit next to the kanji they build
   const sorted = useMemo(() => byLevel ? [...ORDER].sort((a, b) => levelOf(a, lam(store)) - levelOf(b, lam(store))) : ORDER, [byLevel, lam(store)])
   // the best answers first, each rank in the order chosen; a character that was typed shows whatever the filter says
   const list = useMemo(() => {
-    const shown = (el: string) => show === 'kanji and parts' || (show === 'kanji only' ? !!KANJI[el] : show === 'non-kanji parts' ? !KANJI[el] : !!store.cards[el])
+    // a tile with a card is drawn with two marks, of its meaning and of its reading: shown if either is on
+    const shown = (el: string) => store.cards[el] ? on[status(store, el, 'm') as Mark] || on[status(store, el, 'r') as Mark] : on[KANJI[el] ? 'kanji' : 'part']
     if (!q.trim()) return sorted.filter(shown)
     return sorted.map(el => [el, rank(el, q)] as const).filter(([el, r]) => r === 6 || (r > 0 && shown(el))).sort((a, b) => b[1] - a[1]).map(([el]) => el)
-  }, [q, show, store, sorted])
+  }, [q, on, store, sorted])
 
   return (
     <div className="browse">
       <div className="controls">
         <input className="search" placeholder="search: 明, bright, めい, mei" value={q} onChange={e => setQ(e.target.value)}
           autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="search" onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} aria-label="search kanji by character, meaning or reading" />
-        <select aria-label="what to show" value={show} onChange={e => setShow(e.target.value as Show)}>
-          {SHOW.map(f => <option key={f} value={f}>{f}</option>)}
-        </select>
-        <select aria-label="sort order" value={sort} onChange={e => setSort(e.target.value as Sort)}>
-          {SORT.map(f => <option key={f} value={f}>{f}</option>)}
-        </select>
+        <Legend on={on} flip={m => setOn(o => ({ ...o, [m]: !o[m] }))} />
       </div>
-      {q.trim() && !list.length && <p className="sub none">Nothing found for “{q.trim()}”{show === 'kanji and parts' ? '' : ` in “${show}”`}.</p>}
-      <div className={'cells' + (show === 'non-kanji parts' ? ' plain' : '')}>
+      {!list.length && <p className="sub none">{q.trim() ? `Nothing found for “${q.trim()}”${Object.values(on).every(Boolean) ? '' : ' among what is switched on'}.` : 'Everything is switched off.'}</p>}
+      <div className={'cells' + (on.kanji ? '' : ' plain')}>
           {list.map(el => (
             <button key={el} className={'cell ' + marks(store, el) + (KANJI[el] ? '' : ' part')} onClick={() => { track('browse', { el }); open(el) }}
               style={byLevel && KANJI[el] && !store.cards[el] ? { '--p': pOf(store, el) } as React.CSSProperties : undefined}>
-              {KANJI[el] ? <KanjiTip c={el} reading={mainReadings(el)} /> : <Glyph el={el} />}
+              <KanjiTip c={el} reading={mainReadings(el)} />
             </button>
           ))}
       </div>

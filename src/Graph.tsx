@@ -3,6 +3,7 @@ import { COMP, KANJI, POS, gloss } from './data'
 import type { Store } from './srs'
 import { standing } from './levels'
 import { STROKES, treeOf } from './Card'
+import { Legend } from './Legend'
 
 /*
 What kanji are built from, as a graph. A node is anything used as a direct part of something else; an arrow goes
@@ -424,8 +425,8 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
     const hit = at(e)
     setTip(hit && { ...hit, x: e.clientX - r.left, y: e.clientY - r.top })
   }
-  // a click shows the node's own graph; a second click on it goes back (its card opens from its name in the bar)
-  const click = (id: string) => setFocus(id === focus ? null : id)
+  // a click shows the node's own graph; a click on the node whose graph it is opens its card, as "its card" in the bar does
+  const click = (id: string) => id === focus ? open(id) : setFocus(id)
   const hot = tip?.node?.id ?? tip?.ends?.id ?? tip?.leaf ?? null
 
   return (
@@ -433,15 +434,10 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
       <div className="graph-bar">
         <span className="slot">
           {focus
-            ? <><button className="sel" onClick={() => open(focus)}><b className="jp">{glyph(focus)}</b> {gloss(focus)}</button><button className="whole" onClick={() => setFocus(null)}>back<span className="long"> to the whole graph</span></button></>
+            ? <><button className="sel" onClick={() => open(focus)}><b className="jp">{glyph(focus)}</b> {gloss(focus)}</button><button className="go" onClick={() => open(focus)}>its card</button><button className="go" onClick={() => setFocus(null)}>back<span className="long"> to the whole graph</span></button></>
             : <span className="how sub small" aria-label="Left to right: parts, then what they build. Top to bottom: learning order."><span>→ parts, then what they build</span><span>↓ learning order</span></span>}
         </span>
-        <span className="graph-key sub small">
-          <svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="3" className="k" /></svg> kanji
-          <svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="3" className="p" /></svg> part
-          <svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="3" className="k known" /></svg> known
-          <svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="3" className="k learning" /></svg> learning
-        </span>
+        <Legend />
       </div>
     <div className={'graph' + (moving ? ' moving' : '')} ref={ref}
       onPointerDown={e => { if (e.pointerType === 'mouse') e.preventDefault(); fingers.current.set(e.pointerId, [e.clientX, e.clientY]); drag.current = { x: e.clientX, y: e.clientY, moved: fingers.current.size > 1 }; setGlide(false); setTip(null) }}

@@ -83,7 +83,7 @@ function Fresh({ el, store, open, autoSpeak, done, then }: Item & { el: string; 
         : <Quiz el={el} onDone={r => { track('quiz', { in: 'learn', el, ...r, p: pOf(store, el), mu: mu(store), lam: lam(store) }); setRes(r) }} />}
       <div className="actions">
         {shown && <button className="next" onClick={commit}>next <span className="key">↵</span></button>}
-        <span className="upcoming">then {then.map(x => <span key={x} className={KANJI[x] ? '' : 'partish'}>{KANJI[x] ? <KanjiTip c={x} reading={mainReadings(x)} /> : <Glyph el={x} />}</span>)}</span>
+        <span className="upcoming">then {then.map(x => <span key={x} className={KANJI[x] ? '' : 'partish'}><KanjiTip c={x} reading={mainReadings(x)} /></span>)}</span>
       </div>
     </>
   )
