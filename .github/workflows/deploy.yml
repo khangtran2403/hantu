@@ -25,11 +25,11 @@ jobs:
           node-version: 24
           cache: pnpm
       - uses: astral-sh/setup-uv@v6
-      # the sources (KANJIDIC2, KanjiVG, JMdict…) are downloaded once and kept until the build script changes
+      # the sources (KANJIDIC2, KanjiVG, JMdict…) and the frame's fonts are downloaded once and kept until a script that fetches them changes
       - uses: actions/cache@v4
         with:
           path: data/raw
-          key: raw-${{ hashFiles('scripts/build_data.py') }}
+          key: raw-${{ hashFiles('scripts/build_data.py', 'scripts/inkplate.py') }}
       - run: pnpm install --frozen-lockfile
       # the same steps scripts/verify.sh runs on a clean checkout before every commit
       - run: pnpm run check

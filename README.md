@@ -18,7 +18,7 @@ pnpm verify    # builds what is staged from a clean checkout, by the steps CI ru
 - **Placement**: a learner who knows μ kanji knows the one ranked k with probability Φ((μ − k)/T); μ, T and the mix between a curriculum order and a frequency order are fitted after every answer. There are two such edges, one for meanings and one for readings, each fitted to its own answers: who reads Chinese knows what most kanji mean and how few are read. Next comes the kanji with the most usefulness per effort. Details in `src/levels.ts`.
 - **Reader**: paste Japanese text, get furigana only over kanji you have not learned. A word under the mouse shows its meaning and reading there (an inflected verb as its dictionary form: 住んで is 住む); a kanji clicked opens its card, with the word on top.
 - **About**: what it does, in a minute's reading, and two charts of where you stand: your level, and the text you can read.
-- **Frame**: every kanji as a card for an e-paper frame (Inkplate 5 V2: 1280×720, eight greys), drawn by `scripts/inkplate.py` (`pnpm cards`) and served at `/kanly/inkplate/<n>.png`, n in order of frequency. Beside them `weights.bin` holds the running totals of freq^(1/T): the frame draws one kanji a day from it, the same for everyone that day, and the next draw at a press of its button.
+- **Frame**: every kanji as a card for an e-paper frame (Inkplate 5 V2: 1280×720, eight greys), drawn by `scripts/inkplate.py` (`pnpm cards`) and served at `/kanly/inkplate/<n>.png`, n in order of frequency. A card has the kanji over its parts, each part over its own, and beside it the keyword, the readings and the most used words, each with its meaning and what its kanji say one by one (日本: sun-origin). Beside the cards `weights.bin` holds the running totals of freq^(1/T): the frame draws one kanji a day from it, the same for everyone that day, and the next draw at a press of its button.
 
 Card content (keywords, stories, example words, part trees) is written by a language model per kanji, following `data/llm/INSTRUCTIONS.md`, and checked against JMdict by `scripts/check_written.py`. Generated data (`src/data/`, `data/kanji.json`, `data/report.md`) is not committed; `pnpm data` rebuilds it.
 
@@ -33,6 +33,7 @@ Card content (keywords, stories, example words, part trees) is written by a lang
 | [wordfreq](https://github.com/rspeer/wordfreq) (Robyn Speer) | word and kanji frequency | code Apache 2.0, data [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | [kanji-data](https://github.com/davidluzgouveia/kanji-data) (David Gouveia) | JLPT and WaniKani levels, to calibrate difficulty | MIT |
 | [kanji](https://github.com/fosskers/kanji) (Colin Woodbury) | kanji kentei levels | BSD-3-Clause |
+| [Noto Sans JP and SC](https://fonts.google.com/noto), [Nunito Sans](https://github.com/googlefonts/NunitoSans), [Plangothic](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic_Project) | the letters of the frame's cards (Plangothic and Noto Sans SC for parts no Japanese font has, as 𠂇) | [SIL OFL 1.1](https://openfontlicense.org) |
 
 Code is MIT; data derived from the sources above is CC BY-SA.
 
