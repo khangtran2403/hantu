@@ -53,7 +53,6 @@ export const T = 260
 export const ALPHA = 0  // how much strokes count as effort: 0 = by frequency alone (parts still come first), 1 = per stroke
 export const RHO = 0.3
 export const BEGINNER = -450
-export const SURE = 0.9
 
 /** Starting points: each official list as a Fermi sea, its edge and blur fitted in build_data.py
  * (JLPT N3: μ = 609, T = 367; kentei lists are sharper, since kentei level is part of the difficulty). */
@@ -212,9 +211,10 @@ function fresh(s: Store, tau: number, n: number): { els: string[]; w: number } {
     let best = '', top = -Infinity
     for (const [ch, k] of Object.entries(KANJI)) {
       if (seen.has(ch)) continue
-      // very likely known: not worth a card, however useful (an N2 learner is never asked about 時)
+      // nothing is left out for being likely known: its weight has the chance that it is not, so an N2 learner is
+      // asked about 時 after all that is less sure, and whoever knows every kanji is still asked, the least sure first.
+      // Leaving out what was over 90% likely left nothing to ask after two right answers at N1, or 57 from none
       const p = pKnown(ch, m, t, l)
-      if (p > SURE) continue
       const w = lnNew(k.freq, 1 - p, cost(k.tree, known) ** ALPHA) + tau * gumbel(ch, s.seed ?? 0)
       if (w > top) { top = w; best = ch }
     }
@@ -316,8 +316,8 @@ export function update(s: Store, el: string, meaning: boolean, reading = meaning
 
 /** How an item stands with this learner, by its meaning or its reading (of), or by the weaker of the two. With a card:
  * learning or known. Without one: assumed, if the level fitted to their answers makes it more likely known than not,
- * else new. Someone who starts at N2 is never asked about 日 (p > SURE) and is asked sooner or later about a kanji
- * nearer their edge; until then both are assumed, not new. */
+ * else new. Someone who starts at N2 is asked about a kanji near their edge long before 日;
+ * until then both are assumed, not new. */
 export type Standing = Status | 'assumed'
 export const standing = (s: Store, el: string, of?: Aspect): Standing => s.cards[el] ? status(s, el, of) : pOf(s, el, of) > 0.5 ? 'assumed' : 'new'
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { KANJI } from './data'
-import { GUESS, LAMBDAS, LEAD, MUS, Phi, SLIP, SURE, TS, levelOf, pKnown, pOf, posterior, reach, standing, startAt, update, upcoming } from './levels'
+import { GUESS, LAMBDAS, LEAD, MUS, Phi, SLIP, TS, levelOf, pKnown, pOf, posterior, reach, standing, startAt, update, upcoming } from './levels'
 import { knewIt, learn, meet, type Answer, type Store } from './srs'
 
 const empty: Store = { cards: {}, log: [] }
@@ -20,12 +20,15 @@ describe('levels', () => {
     expect(lv[lv.length >> 1]).toBeGreaterThan(900)
     expect(lv[lv.length >> 1]).toBeLessThan(1300)
   })
-  it('breadth brings other kanji, and never ones surely known', () => {
+  it('breadth brings other kanji, and few that are likely known', () => {
     const s = { ...empty, mu: 1000, T: 260 }
     const focused = new Set(upcoming(s, 0, 30)), wide = upcoming(s, 1, 30)
     console.log('τ=1', wide.map(el => KANJI[el]?.level).join(' '))
     expect(wide.filter(el => focused.has(el)).length).toBeLessThan(15)
-    expect(wide.every(el => pKnown(el, 1000, 260) <= 0.9)).toBe(true)
+    // nothing is left out for being likely known, but its weight is small: measured, 2 or 3 of the 30 are over 90%
+    // (歳 and 険 at 92% and 91%, both written a lot), none at τ = 0
+    expect(wide.filter(el => pKnown(el, 1000, 260) > 0.9).length).toBeLessThan(6)
+    expect([...focused].every(el => pKnown(el, 1000, 260) <= 0.9)).toBe(true)
   })
   it('answers move the level towards the truth', () => {
     // a learner who knows exactly the 1200 easiest, starting from the N4 guess
@@ -50,14 +53,26 @@ it('takes what a learner of some level never got a card for as assumed, not new'
   expect(standing(adv, '鬱')).toBe('new')
   // μ is the number known: the easier half of the blurred edge is assumed, the harder half new
   expect(Object.keys(KANJI).filter(c => standing(adv, c) === 'assumed').length).toBeCloseTo(1200, -1)
-  // likely but not surely known (0.5 < p < SURE): assumed, and still to be asked
-  const likely = Object.keys(KANJI).filter(c => pOf(adv, c) > 0.6 && pOf(adv, c) < SURE)
+  // likely but not surely known: assumed, and still to be asked
+  const likely = Object.keys(KANJI).filter(c => pOf(adv, c) > 0.6 && pOf(adv, c) < 0.9)
   expect(likely.length).toBeGreaterThan(50)
   expect(likely.every(c => standing(adv, c) === 'assumed')).toBe(true)
   expect(Object.keys(KANJI).filter(c => pOf(adv, c) < 0.4).every(c => standing(adv, c) === 'new')).toBe(true)
   // a card says more than the level does
   expect(standing(learn(adv, '日', 0), '日')).toBe('learning')
   expect(standing(knewIt(adv, '日', 0), '日')).toBe('known')
+})
+
+it('always has a kanji to ask next while one has no card', () => {
+  // a level past the end of the list, as two right answers at N1 give: every kanji is over 90% likely known
+  const all: Store = { cards: {}, log: [], mu: 3000, T: 50 }
+  expect(Object.keys(KANJI).every(c => pOf(all, c) > 0.9)).toBe(true)
+  expect(upcoming(all, 0, 9).filter(c => KANJI[c]).length).toBeGreaterThan(0)
+  // and what is surely known still waits for what is not: at N2 neither 日 nor 時 is among the next
+  const n2 = startAt({ cards: {}, log: [] }, { mu: 978, T: 401 })
+  const then = upcoming(n2, 0, 9)
+  expect(then).not.toContain('日')
+  expect(then).not.toContain('時')
 })
 
 /** The posterior the slow way: every pair of edges, of meaning and of reading, weighed one by one. */
