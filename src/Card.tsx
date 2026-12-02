@@ -321,7 +321,7 @@ function Note({ el }: { el: string }) {
   // as tall as what is in it
   useLayoutEffect(() => { const t = ref.current!; t.style.height = '0'; t.style.height = t.scrollHeight + 'px' }, [text])
   return (
-    <textarea ref={ref} className="note" rows={1} value={text} placeholder="your own mnemonic" aria-label="your own mnemonic"
+    <textarea ref={ref} className="note" rows={1} value={text} placeholder="write your own mnemonic" aria-label="write your own mnemonic"
       onChange={e => { setText(e.target.value); setNote(el, e.target.value) }}
       onFocus={() => { was.current = text }} onBlur={left}
       onKeyDown={e => { e.stopPropagation(); if ((e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() } }} />
