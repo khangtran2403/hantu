@@ -25,11 +25,14 @@ jobs:
           node-version: 24
           cache: pnpm
       - uses: astral-sh/setup-uv@v6
-      # the sources (KANJIDIC2, KanjiVG, JMdict, the fonts…) are downloaded once and kept until the list of them changes
+      # the sources (KANJIDIC2, KanjiVG, JMdict, the fonts…) are kept from run to run. With a new list of them the last
+      # ones kept are taken (restore-keys) and the build downloads only what is not among them: a file is known by its
+      # name, so a new version of a source is listed under a new name (kanjivg-20260714.xml.gz)
       - uses: actions/cache@v4
         with:
           path: data/raw
           key: raw-${{ hashFiles('data/sources.json') }}
+          restore-keys: raw-
       - run: pnpm install --frozen-lockfile
       # the same steps scripts/verify.sh runs on a clean checkout before every commit
       - run: pnpm run check
