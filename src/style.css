@@ -101,6 +101,14 @@ nav button.on, .gear.on { color: var(--ink); }
 .card { container-type: inline-size; position: relative; display: grid; grid-template-columns: 1fr; gap: 24px; max-width: 1040px; margin: 0 auto; }
 .hero { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
 .big { display: block; font: 200px/1.05 var(--serif); padding: 0 32px; background: radial-gradient(closest-side, var(--glow), transparent); }
+/* the kanji in other typefaces, at the left edge of the card beside the meaning: two lines, from the top of the
+   meaning to the bottom of the line under it (a mouse over one shows it large, with the name of the face). They
+   are written inside the heading to start level with it and take no room: nothing else on the card moves */
+.faces { position: absolute; left: 0; align-self: flex-start; margin-top: 5px; display: grid; grid-template-columns: repeat(3, auto); gap: 0 5px;
+  font: 400 27px/31px var(--jp); color: var(--muted); cursor: default; animation: none; }
+@media (hover: hover) { .faces span:hover { color: var(--ink); } }
+.ktip.face b { font-size: 56px; }
+.ktip.face .km { color: var(--muted); }  /* what the face is, in grey as its name is: the kanji is what is looked at */
 .popular { position: absolute; right: 0; top: 0; font-size: 12px; color: var(--muted); line-height: 1.4; white-space: nowrap; }
 /* stroke order | the kanji | its readings, in one row: the kanji in the middle of the card, stroke order flush
    with the left edge, the readings with the right one (under the rank and share, one line set the same way).
@@ -472,6 +480,13 @@ svg.drawn .ink { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-l
 .frames.compact:has(li:nth-child(16)) { --f: 30px; }
 .frames.compact:has(li:nth-child(21)) { --f: 28px; --rows: 6; }
 .frames.compact .n { display: none; }
+/* one column of five; with more strokes the fifth box is how many more, and opens them */
+.frames.compact.capped li:nth-child(n+5):not(.rest) { display: none; }
+.hero .frames.compact.capped { --f: 34px; --rows: 5; }
+.hero .frames.compact.capped use { stroke-width: 2; }
+.frames .rest button { display: block; width: var(--f); height: var(--f); padding: 0; box-sizing: border-box; border: 1px solid var(--faint); border-radius: 6px; font-size: 12px; color: var(--muted); }
+.frames .rest button:focus-visible { border-color: var(--ink); outline: none; }
+@media (hover: hover) { .frames .rest button:hover { border-color: var(--ink); color: var(--ink); } }
 .frames .n { position: absolute; top: 2px; left: 4px; font: 9px system-ui, sans-serif; color: var(--muted); }
 .sec .count { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
 @media (max-width: 480px) { .source span { display: none; } header, nav { gap: 10px; } .end { gap: 12px; } nav button { font-size: 13px; } }
@@ -485,6 +500,8 @@ svg.drawn .ink { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-l
   .hero .top { column-gap: 10px; grid-template-columns: 1fr minmax(96px, 150px) 1fr; }
   .hero .top .big { width: 100%; height: auto; aspect-ratio: 1; }
   .readings.aside { font-size: 16px; row-gap: 8px; }
+  .faces { display: none; }  /* no room beside a meaning here: 536 of the cards would run into them */
+  .hero .frames.compact.capped { --f: 26px; }
   .frames.compact { --f: 26px; gap: 3px; }
   .frames.compact:has(li:nth-child(16)) { --f: 20px; }
   .frames.compact:has(li:nth-child(21)) { --f: 20px; --rows: 6; }
@@ -511,6 +528,12 @@ svg.drawn .ink { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-l
   main .frames.compact:has(li:nth-child(11)) { --f: 38px; }
   main .frames.compact:has(li:nth-child(21)) { --f: 24px; }
   main .hero h2 { margin-top: 14px; }
+  /* all of them here: the box that opens the rest is not shown, and the sizes are those of the full set */
+  main .hero .frames.compact.capped li:nth-child(n):not(.rest) { display: block; }
+  main .hero .frames.compact.capped { --f: 38px; }
+  main .hero .frames.compact.capped:has(li:nth-child(22)) { --f: 24px; }
+  main .hero .frames.compact.capped:has(li:nth-child(17)) use { stroke-width: 4; }
+  main .frames.compact .rest { display: none; }
 }
 /* romaji under a reading, very small: while a mouse is on it, or for a few seconds after a tap */
 .rd .kana { position: relative; }

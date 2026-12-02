@@ -60,16 +60,20 @@ export function Animated({ el, className }: { el: string; className?: string }) 
 }
 
 /** Stroke order as frames: each frame adds one stroke (in ink, a dot where it starts) to the ones before (grey).
- * All of them, always: the more strokes, the smaller the frames (style.css), so that 29 fit where 5 do. */
+ * Beside the kanji (compact) they are one column of five; with more strokes the fifth box says how many more there
+ * are (+25) and a click on it shows them all, the more strokes the smaller the frames (style.css), so that 29 fit
+ * where 10 do. Under the kanji (the two-column card) there is room for all of them, and all are shown. */
 export function StrokeOrder({ el, compact }: { el: string; compact?: boolean }) {
   const g = useDrawing(el)
   const name = useName()
+  const [all, setAll] = useState(false)
   if (!g || g.d.length < 2) return null
+  const capped = !!compact && !all && g.d.length > 5
   const vb = viewBox(g)
   const [bx, by, side] = g.box ?? [0, 0, 109]
   const r = side / 109
   const frames = (
-      <ol className={'frames' + (compact ? ' compact' : '')} aria-label={`stroke order, ${g.d.length} strokes`}>
+      <ol className={'frames' + (compact ? ' compact' : '') + (capped ? ' capped' : '')} aria-label={`stroke order, ${g.d.length} strokes`}>
         {g.d.map((d, i) => {
           const [x, y] = start(d)
           return (
@@ -87,6 +91,7 @@ export function StrokeOrder({ el, compact }: { el: string; compact?: boolean }) 
             </li>
           )
         })}
+        {capped && <li className="rest"><button onClick={() => { track('strokes', { el }); setAll(true) }} aria-label={`show the other ${g.d.length - 4} strokes`}>+{g.d.length - 4}</button></li>}
       </ol>
   )
   return compact ? frames : <section><h3 className="sec">stroke order <span className="count">{g.d.length} strokes</span></h3>{frames}</section>

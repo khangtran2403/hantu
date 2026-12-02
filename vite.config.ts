@@ -26,7 +26,7 @@ export default defineConfig(({ command, isPreview }) => ({
       ],
     },
     workbox: {
-      globPatterns: ['**/*.{js,css,html}'],
+      globPatterns: ['**/*.{js,css,html,woff2}'],  // the typefaces of a card too (Faces.tsx), 4 MB
       navigateFallbackDenylist: [/\/api\//],  // the API's files are themselves, not the app: opened in a browser, 幕.json is JSON
       maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,  // the kanji data is one ~5 MB chunk
       cleanupOutdatedCaches: true,

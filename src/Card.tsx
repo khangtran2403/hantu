@@ -3,6 +3,7 @@ import { COMP, KANJI, RANK, extraStrokes, gloss, hira, isKanji, kata, lookalikes
 import type { Store } from './srs'
 import { marks, standing } from './levels'
 import { track } from './track'
+import { Faces } from './Faces'
 import { hoverSay, speak, spoken } from './speech'
 import { hovers, tapped } from './pointer'
 import { notes, setNote } from './notes'
@@ -128,10 +129,11 @@ export function Family({ ch, store, open }: { ch: string; store: Store; open: Op
 /** at: the kanji it belongs to; x, y, below: the middle of its top edge, and its bottom; tap: shown by a tap, not a mouse over it. */
 /** word: c is a word, sense its meaning: nothing more general to add in brackets. general: what goes in the brackets
  * when it is not c's own keyword (々 has none: the kanji it repeats). */
-type Tip = { c: string; reading?: string; sense?: string; word?: boolean; general?: string; at: Element; x: number; y: number; below: number; tap: boolean }
+/** face: the font family c is set in, larger, when the tooltip is about a typeface (Faces.tsx): sense says what kind, reading its name. */
+type Tip = { c: string; reading?: string; sense?: string; word?: boolean; general?: string; face?: string; at: Element; x: number; y: number; below: number; tap: boolean }
 let setShown: (t: Tip | null) => void = () => {}
 let shown: { c: string; since: number; tap: boolean } | null = null
-const showTip = (t: Tip) => { hideTip(); shown = { c: t.c, since: Date.now(), tap: t.tap }; setShown(t) }
+export const showTip = (t: Tip) => { hideTip(); shown = { c: t.c, since: Date.now(), tap: t.tap }; setShown(t) }
 /** Take the tooltip down. One that was read (up for half a second or more), not passed over, is logged; one shown by
  * a tap stays until the next tap, so its time says little. */
 export function hideTip() {
@@ -177,9 +179,9 @@ export function TipLayer() {
   if (!tip) return null
   const general = tip.general ?? gloss(tip.c)
   return (
-    <div className={'ktip' + (tip.word ? ' word' : '')} role="tooltip" ref={box} style={{ left: tip.x, top: tip.y }}>
-      <b>{tip.word ? tip.c : <Glyph el={tip.c} />}</b>
-      <span className="km">{tip.sense ?? general}{!tip.word && tip.sense && tip.sense !== general && <span className="kk">{general}</span>}</span>
+    <div className={'ktip' + (tip.word ? ' word' : '') + (tip.face ? ' face' : '')} role="tooltip" ref={box} style={{ left: tip.x, top: tip.y }}>
+      <b style={tip.face ? { fontFamily: tip.face } : undefined}>{tip.word ? tip.c : <Glyph el={tip.c} />}</b>
+      <span className="km">{tip.sense ?? general}{!tip.word && !tip.face && tip.sense && tip.sense !== general && <span className="kk">{general}</span>}</span>
       {tip.reading && <span className="kr">{tip.reading}</span>}
     </div>
   )
@@ -389,11 +391,11 @@ export function Card({ el, store, open, autoSpeak = false, got, word }: { el: st
       <div className="hero">
         {k && <Popularity ch={el} />}
         <div className="top">
-          <StrokeOrder el={el} compact />
+          <StrokeOrder key={el} el={el} compact />
           <Animated key={el} el={el} className="big" />
           {k && <Readings ch={el} hover={hover} setHover={setHover} className={'aside' + (got?.reading ? ' got' : '')} />}
         </div>
-        <h2 className={got?.meaning ? 'got' : ''}>{gloss(el)}</h2>
+        <h2 className={got?.meaning ? 'got' : ''}><Faces el={el} />{gloss(el)}</h2>
         {k ? <p className="also">{k.means ? k.means.map(([m, alone]) => alone ? m : `(${m})`).join(', ') : k.also.join(', ')}</p>
           : <p className="also">{c?.note ?? (c?.original ? `form of ${c.original}` : 'a part')}{c?.joyo ? '' : ', not a kanji on its own'}</p>}
         <Story el={el} />

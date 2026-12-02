@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["wordfreq==3.1.1", "numpy==2.3.4"]
+# dependencies = ["wordfreq==3.1.1", "numpy==2.3.4", "fonttools==4.69.1", "brotli==1.2.1"]
 # ///
 """Build data/kanji.json and data/report.md from KANJIDIC2, KanjiVG, JMdict and wordfreq.
 
@@ -9,6 +9,7 @@ Run: uv run scripts/build_data.py
 
 import csv
 import gzip
+import io
 import math
 import re
 import statistics
@@ -35,13 +36,27 @@ SOURCES = {
     "kanken-levels.hs": "https://raw.githubusercontent.com/fosskers/kanji/master/lib/Data/Kanji/Levels.hs",
 }
 
+# The typefaces a card shows its kanji in, beside the drawing: how the same kanji is cut for a book, a screen, a
+# schoolbook, a sign, a marker and a brush. Free ones (OFL, from Google Fonts at one commit), so they are the same on every
+# device: [what it is, its name, its file]
+GF = "https://github.com/google/fonts/raw/5026800714d07231937d92eb4cceabf06e05d74e/ofl/"
+FACES = {
+    "mincho": ["mincho", "Noto Serif JP", "notoserifjp/NotoSerifJP%5Bwght%5D.ttf"],
+    "gothic": ["gothic", "Noto Sans JP", "notosansjp/NotoSansJP%5Bwght%5D.ttf"],
+    "textbook": ["textbook", "Klee One", "kleeone/KleeOne-Regular.ttf"],
+    "round": ["round gothic", "Zen Maru Gothic", "zenmarugothic/ZenMaruGothic-Regular.ttf"],
+    "marker": ["marker", "Yomogi", "yomogi/Yomogi-Regular.ttf"],
+    "brush": ["brush", "Yuji Syuku", "yujisyuku/YujiSyuku-Regular.ttf"],
+}
+SOURCES |= {f"fonts/{name.replace(' ', '')}.ttf": GF + path for _, name, path in FACES.values()}
+
 KVG = "{http://kanjivg.tagaini.net}"
 JOYO_GRADES = {1, 2, 3, 4, 5, 6, 8}
 
 
 def fetch() -> None:
-    RAW.mkdir(parents=True, exist_ok=True)
     for name, url in SOURCES.items():
+        (RAW / name).parent.mkdir(parents=True, exist_ok=True)
         if not (RAW / name).exists():
             print("downloading", url)
             urllib.request.urlretrieve(url, RAW / name)
@@ -447,6 +462,54 @@ def load_strokes(wanted: set[str]) -> dict[str, dict]:
 STROKES = {"丿", "丨", "丶", "亅", "乙"}  # single strokes: parts of the tree, but nothing to learn
 
 
+def build_faces(els: list[str], app: Path) -> None:
+    """The faces as web fonts with nothing but the app's kanji and parts in them, a hundred characters a file (in the
+    order of their code points), so that a card fetches five small files and not five fonts: src/data/faces/*.woff2,
+    faces.css naming them, and faces.json saying which of the elements each face lacks (a part that is no character
+    of its own, mostly), so that none is ever shown in a face that does not have it."""
+    from fontTools.subset import Options, Subsetter
+    from fontTools.ttLib import TTFont
+    from fontTools.varLib import instancer
+
+    def cut(font: TTFont, codes: list[int], woff: bool) -> bytes:
+        o = Options()
+        o.layout_features, o.hinting, o.notdef_outline, o.name_IDs = [], False, False, []
+        sub = Subsetter(o)
+        sub.populate(unicodes=codes)
+        sub.subset(font)
+        if woff:
+            font.flavor = "woff2"
+        out = io.BytesIO()
+        font.save(out)
+        return out.getvalue()
+
+    out = app / "faces"
+    out.mkdir(parents=True, exist_ok=True)
+    codes = sorted(ord(e) for e in els if len(e) == 1)
+    css, info, size = [], [], 0
+    for key, (kind, name, _) in FACES.items():
+        font = TTFont(RAW / "fonts" / f"{name.replace(' ', '')}.ttf")
+        has = [c for c in codes if c in font.getBestCmap()]
+        # only what the app shows, at the one weight it is shown in; then that is cut into the files
+        whole = TTFont(io.BytesIO(cut(font, has, False)))
+        if "fvar" in whole:
+            whole = instancer.instantiateVariableFont(whole, {"wght": 400})
+        buf = io.BytesIO()
+        whole.save(buf)
+        for i in range(0, len(has), 100):
+            part = has[i:i + 100]
+            data = cut(TTFont(io.BytesIO(buf.getvalue())), part, True)
+            size += len(data)
+            (out / f"{key}-{i // 100:02d}.woff2").write_bytes(data)
+            css.append(f"@font-face{{font-family:'kanly-{key}';src:url(./faces/{key}-{i // 100:02d}.woff2) format('woff2');"
+                       f"unicode-range:U+{part[0]:X}-{part[-1]:X};font-display:block}}")
+        info.append({"id": key, "kind": kind, "name": name, "lacks": "".join(chr(c) for c in codes if c not in set(has))})
+        print(f"face {name}: {len(has)} of {len(codes)} elements")
+    print(f"faces: {size / 1e6:.2f} MB in {len(css)} files")
+    app.joinpath("faces.css").write_text("\n".join(css) + "\n")
+    app.joinpath("faces.json").write_text(json.dumps(info, ensure_ascii=False, separators=(",", ":")))
+
+
 def nodes(t: dict, root: bool = True) -> list[str]:
     """Every component in a tree worth learning, children before parents; 乙 is a stroke and a kanji."""
     return [n for k in t["kids"] for n in nodes(k, False)] + ([] if t["el"] in STROKES and not root else [t["el"]])
@@ -813,6 +876,7 @@ def main() -> None:
     strokes = load_strokes(set(order) | set(joyo))
     app.joinpath("strokes.json").write_text(json.dumps(strokes, ensure_ascii=False, separators=(",", ":")))
     drawn = {ch: len(strokes[ch]["d"]) if ch in strokes else 0 for ch in joyo}
+    build_faces(order, app)
 
     # every common word written with jōyō kanji, for looking words up in the reader: [word, reading, gloss]
     lexicon = sorted({w["w"]: [w["w"], w["r"], w["g"]] for w in common
