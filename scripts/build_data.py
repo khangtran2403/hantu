@@ -25,30 +25,24 @@ RAW = ROOT / "data" / "raw"
 OUT = ROOT / "data"
 LLM = ROOT / "data" / "llm"
 
-SOURCES = {
-    "kanjidic2.xml.gz": "http://www.edrdg.org/kanjidic/kanjidic2.xml.gz",
-    "kanjivg-20260714.xml.gz": "https://github.com/KanjiVG/kanjivg/releases/download/r20260714/kanjivg-20260714.xml.gz",
-    "JMdict_e.gz": "http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz",
-    # levels, used only to calibrate how hard a kanji is (see difficulty)
-    # how each character is laid out from its parts (ideographic description sequences), for the place of a part
-    "ids.txt": "https://raw.githubusercontent.com/cjkvi/cjkvi-ids/master/ids.txt",
-    "kanji-data.json": "https://raw.githubusercontent.com/davidluzgouveia/kanji-data/master/kanji.json",
-    "kanken-levels.hs": "https://raw.githubusercontent.com/fosskers/kanji/master/lib/Data/Kanji/Levels.hs",
-}
+# Every file the build downloads, by the name it is kept under in data/raw: the dictionaries (KANJIDIC2, KanjiVG, JMdict),
+# how each character is laid out from its parts (ids.txt, for the place of a part), levels used only to calibrate how
+# hard a kanji is (kanji-data.json, kanken-levels.hs; see difficulty), and the fonts of FACES. The list is a file of
+# its own because CI keeps data/raw by it (deploy.yml): a source is downloaded again when the list changes, and not
+# when this script does.
+SOURCES = json.load(open(ROOT / "data" / "sources.json"))
 
 # The typefaces a card shows its kanji in, beside the drawing: how the same kanji is cut for a book, a screen, a
 # schoolbook, a sign, a marker and a brush. Free ones (OFL, from Google Fonts at one commit), so they are the same on every
-# device: [what it is, its name, its file]
-GF = "https://github.com/google/fonts/raw/5026800714d07231937d92eb4cceabf06e05d74e/ofl/"
+# device: [what it is, its name]; its file is fonts/<its name without spaces>.ttf in the sources
 FACES = {
-    "mincho": ["mincho", "Noto Serif JP", "notoserifjp/NotoSerifJP%5Bwght%5D.ttf"],
-    "gothic": ["gothic", "Noto Sans JP", "notosansjp/NotoSansJP%5Bwght%5D.ttf"],
-    "textbook": ["textbook", "Klee One", "kleeone/KleeOne-Regular.ttf"],
-    "round": ["round gothic", "Zen Maru Gothic", "zenmarugothic/ZenMaruGothic-Regular.ttf"],
-    "marker": ["marker", "Yomogi", "yomogi/Yomogi-Regular.ttf"],
-    "brush": ["brush", "Yuji Syuku", "yujisyuku/YujiSyuku-Regular.ttf"],
+    "mincho": ["mincho", "Noto Serif JP"],
+    "gothic": ["gothic", "Noto Sans JP"],
+    "textbook": ["textbook", "Klee One"],
+    "round": ["round gothic", "Zen Maru Gothic"],
+    "marker": ["marker", "Yomogi"],
+    "brush": ["brush", "Yuji Syuku"],
 }
-SOURCES |= {f"fonts/{name.replace(' ', '')}.ttf": GF + path for _, name, path in FACES.values()}
 
 KVG = "{http://kanjivg.tagaini.net}"
 JOYO_GRADES = {1, 2, 3, 4, 5, 6, 8}
@@ -59,7 +53,10 @@ def fetch() -> None:
         (RAW / name).parent.mkdir(parents=True, exist_ok=True)
         if not (RAW / name).exists():
             print("downloading", url)
-            urllib.request.urlretrieve(url, RAW / name)
+            # under another name until it is whole: a download cut short is not taken for the file on the next run
+            part = RAW / (name + ".part")
+            urllib.request.urlretrieve(url, part)
+            part.rename(RAW / name)
 
 
 def load_kanjidic() -> dict[str, dict]:
@@ -487,18 +484,18 @@ def build_faces(els: list[str], app: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     codes = sorted(ord(e) for e in els if len(e) == 1)
     css, info, size = [], [], 0
-    for key, (kind, name, _) in FACES.items():
-        font = TTFont(RAW / "fonts" / f"{name.replace(' ', '')}.ttf")
+    for key, (kind, name) in FACES.items():
+        font = TTFont(RAW / "fonts" / f"{name.replace(' ', '')}.ttf", recalcTimestamp=False)
         has = [c for c in codes if c in font.getBestCmap()]
         # only what the app shows, at the one weight it is shown in; then that is cut into the files
-        whole = TTFont(io.BytesIO(cut(font, has, False)))
+        whole = TTFont(io.BytesIO(cut(font, has, False)), recalcTimestamp=False)
         if "fvar" in whole:
             whole = instancer.instantiateVariableFont(whole, {"wght": 400})
         buf = io.BytesIO()
         whole.save(buf)
         for i in range(0, len(has), 100):
             part = has[i:i + 100]
-            data = cut(TTFont(io.BytesIO(buf.getvalue())), part, True)
+            data = cut(TTFont(io.BytesIO(buf.getvalue()), recalcTimestamp=False), part, True)
             size += len(data)
             (out / f"{key}-{i // 100:02d}.woff2").write_bytes(data)
             css.append(f"@font-face{{font-family:'kanly-{key}';src:url(./faces/{key}-{i // 100:02d}.woff2) format('woff2');"
@@ -591,7 +588,9 @@ def families(joyo: list[str], trees: dict, kd: dict) -> list[dict]:
         chs = sorted(chs | ({ph} if ph in joyo else set()))
         if len(chs) < 3:
             continue
-        counts = Counter(unvoice(r) for c in chs for r in set(map(unvoice, kd[c]["on"])))
+        # each kanji counts a reading once, in the order KANJIDIC lists them: of two readings as common, the one met
+        # first is the family's, the same in every build (out of a set it was one or the other by chance)
+        counts = Counter(r for c in chs for r in dict.fromkeys(map(unvoice, kd[c]["on"])))
         if not counts:
             continue
         reading, hits = counts.most_common(1)[0]

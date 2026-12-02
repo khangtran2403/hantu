@@ -1,0 +1,14 @@
+{
+  "kanjidic2.xml.gz": "http://www.edrdg.org/kanjidic/kanjidic2.xml.gz",
+  "kanjivg-20260714.xml.gz": "https://github.com/KanjiVG/kanjivg/releases/download/r20260714/kanjivg-20260714.xml.gz",
+  "JMdict_e.gz": "http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz",
+  "ids.txt": "https://raw.githubusercontent.com/cjkvi/cjkvi-ids/master/ids.txt",
+  "kanji-data.json": "https://raw.githubusercontent.com/davidluzgouveia/kanji-data/master/kanji.json",
+  "kanken-levels.hs": "https://raw.githubusercontent.com/fosskers/kanji/master/lib/Data/Kanji/Levels.hs",
+  "fonts/NotoSerifJP.ttf": "https://github.com/google/fonts/raw/5026800714d07231937d92eb4cceabf06e05d74e/ofl/notoserifjp/NotoSerifJP%5Bwght%5D.ttf",
+  "fonts/NotoSansJP.ttf": "https://github.com/google/fonts/raw/5026800714d07231937d92eb4cceabf06e05d74e/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf",
+  "fonts/KleeOne.ttf": "https://github.com/google/fonts/raw/5026800714d07231937d92eb4cceabf06e05d74e/ofl/kleeone/KleeOne-Regular.ttf",
+  "fonts/ZenMaruGothic.ttf": "https://github.com/google/fonts/raw/5026800714d07231937d92eb4cceabf06e05d74e/ofl/zenmarugothic/ZenMaruGothic-Regular.ttf",
+  "fonts/Yomogi.ttf": "https://github.com/google/fonts/raw/5026800714d07231937d92eb4cceabf06e05d74e/ofl/yomogi/Yomogi-Regular.ttf",
+  "fonts/YujiSyuku.ttf": "https://github.com/google/fonts/raw/5026800714d07231937d92eb4cceabf06e05d74e/ofl/yujisyuku/YujiSyuku-Regular.ttf"
+}
