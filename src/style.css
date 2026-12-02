@@ -452,17 +452,17 @@ main > .card, .learn > .card, .learn > .revealed { margin-block: auto; width: 10
 .profile:not(.cols) .rd { margin-left: 6px; }
 
 /* drawing: the hero kanji is drawn stroke by stroke (KanjiVG), stroke order as frames */
-svg.drawn { width: 220px; height: 220px; padding: 0; cursor: pointer; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-svg.drawn path { stroke-width: 3.4; }
-svg.drawn .ghost { stroke: var(--faint); }
-svg.drawn .ink { stroke: var(--ink); }
+svg.drawn { width: 220px; height: 220px; padding: 0; cursor: pointer; }
+svg.drawn .ghost { fill: var(--faint); }
+svg.drawn .ink { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
 .frames { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .frames li { position: relative; }
 .frames svg { width: 52px; height: 52px; display: block; fill: none; stroke-linecap: round; stroke-linejoin: round;
   border: 1px solid var(--faint); border-radius: 6px; }
-.frames path { stroke-width: 5; }
-.frames .done { stroke: var(--muted); opacity: .45; }
-.frames .now { stroke: var(--ink); }
+/* a stroke's shape is as wide as on the card; in a frame this small it is drawn with an edge to be thicker */
+.frames use { stroke-width: 2; }
+.frames .done { fill: var(--muted); stroke: var(--muted); opacity: .45; }
+.frames .now { fill: var(--ink); stroke: var(--ink); }
 .frames .start { fill: var(--accent); stroke: none; }
 .frames .guide { stroke: var(--faint); stroke-width: .8; stroke-dasharray: 3 3; }
 /* beside the kanji: columns of five, all the strokes; from 16 strokes on the frames shrink, and from 21 a column
@@ -490,7 +490,7 @@ svg.drawn .ink { stroke: var(--ink); }
   .frames.compact:has(li:nth-child(21)) { --f: 20px; --rows: 6; }
   .frames.compact:has(li:nth-child(25)) { --f: 16px; gap: 2px; }
   .frames.compact:has(li:nth-child(16)) svg { border-radius: 4px; }
-  .frames.compact:has(li:nth-child(16)) path { stroke-width: 7; }  /* a thinner line would fade at this size */
+  .frames.compact:has(li:nth-child(16)) use { stroke-width: 4; }  /* a thinner line would fade at this size */
 }
 /* a phone: "parts" and "most used words" go without saying; the space goes to the words */
 @media (max-width: 760px) {

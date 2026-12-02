@@ -418,8 +418,12 @@ def path_box(ds: list[str]) -> tuple[float, float, float, float]:
 def load_strokes(wanted: set[str]) -> dict[str, dict]:
     """How each wanted element is drawn: its strokes as SVG paths in drawing order (KanjiVG's -s1, -s2, …), in a
     109 × 109 box. A part with no entry of its own (𠂇, 䒑) is taken from the first kanji drawing it whole, with
-    the box around it."""
-    order = lambda ps: [p.get("d") for p in sorted(ps, key=lambda p: int(p.get("id").rsplit("-s", 1)[1]))]
+    the box around it. With them the kind of each stroke, one character a stroke (KanjiVG's type: ㇐ ㇑ ㇒ ㇏ ㇔ ㇚ …,
+    the first where it gives two, ㇐ where it gives none): by it a stroke is drawn ending in a stop, a hook or a
+    sweep (src/brush.ts)."""
+    by_n = lambda ps: sorted(ps, key=lambda p: int(p.get("id").rsplit("-s", 1)[1]))
+    order = lambda ps: [p.get("d") for p in by_n(ps)]
+    kinds = lambda ps: "".join(k if "㇀" <= (k := (p.get(KVG + "type") or "㇐")[0]) <= "㇣" else "㇐" for p in by_n(ps))
     out, inside = {}, {}
     for k in ET.parse(gzip.open(RAW / "kanjivg-20260714.xml.gz")).getroot().iter("kanji"):
         kid = k.get("id")
@@ -427,16 +431,16 @@ def load_strokes(wanted: set[str]) -> dict[str, dict]:
             continue
         ch = chr(int(kid.split("_")[1], 16))
         if ch in wanted:
-            out[ch] = {"d": order(k.iter("path"))}
+            out[ch] = {"d": order(k.iter("path")), "t": kinds(k.iter("path"))}
         for g in k.iter("g"):
             el = g.get(KVG + "element")
             if el in wanted and el not in inside and not g.get(KVG + "part") and el != ch:
-                inside[el] = order(g.iter("path"))
-    for el, ds in inside.items():
+                inside[el] = (order(g.iter("path")), kinds(g.iter("path")))
+    for el, (ds, ts) in inside.items():
         if el not in out and ds:
             x0, y0, x1, y1 = path_box(ds)
             side = max(x1 - x0, y1 - y0) + 12
-            out[el] = {"d": ds, "box": [round((x0 + x1 - side) / 2, 1), round((y0 + y1 - side) / 2, 1), round(side, 1)]}
+            out[el] = {"d": ds, "t": ts, "box": [round((x0 + x1 - side) / 2, 1), round((y0 + y1 - side) / 2, 1), round(side, 1)]}
     return out
 
 

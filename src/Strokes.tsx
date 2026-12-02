@@ -1,10 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { WIDEST, outline } from './brush'
 import { Glyph } from './Card'
 import { track } from './track'
 
-/** How an element is drawn (KanjiVG): strokes in order as SVG paths in a 109 × 109 box; a part taken from inside a
- * kanji carries the box around it, [x, y, side]. */
-type Drawing = { d: string[]; box?: [number, number, number] }
+/** How an element is drawn (KanjiVG): strokes in order as SVG paths in a 109 × 109 box, each the line through the
+ * middle of a stroke, and t, the kind of each stroke, one character a stroke; a part taken from inside a kanji
+ * carries the box around it, [x, y, side]. A stroke is shown as a brush leaves it, by its kind (brush.ts). */
+type Drawing = { d: string[]; t?: string; box?: [number, number, number] }
 
 // 850 kB gzipped, so it is fetched only when the first card is shown, then kept
 let all: Record<string, Drawing> | null = null
@@ -21,12 +23,17 @@ const viewBox = (g: Drawing) => g.box ? g.box.join(' ') + ' ' + g.box[2] : '0 0 
 // a path may open with a relative m (頃, 慣, 貫...): at the start it means the same as M
 const start = (d: string) => d.match(/^[Mm]\s*(-?[\d.]+)[ ,](-?[\d.]+)/)!.slice(1).map(Number)
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const shapes = (g: Drawing) => g.d.map((d, i) => outline(d, g.t?.[i]))
+/** A name for the shapes of one drawing on the page, to refer to them by (clip-path, use). */
+const useName = () => 'k' + useId().replace(/[^a-zA-Z0-9]/g, '')
 
-/** The element drawn stroke by stroke, fast, over a faint copy of itself; click to draw it again. */
+/** The element drawn stroke by stroke, fast, over a faint copy of itself; click to draw it again. What moves is a
+ * wide line along the middle of each stroke, seen only through the stroke's shape. */
 export function Animated({ el, className }: { el: string; className?: string }) {
   const g = useDrawing(el)
   const ref = useRef<SVGSVGElement>(null)
   const [run, setRun] = useState(0)
+  const name = useName()
   useLayoutEffect(() => {
     const paths = [...ref.current?.querySelectorAll<SVGPathElement>('path.ink') ?? []]
     if (reduced()) return
@@ -34,8 +41,9 @@ export function Animated({ el, className }: { el: string; className?: string }) 
     const anims = paths.map(p => {
       const len = p.getTotalLength()
       const ms = 50 + len * 1.4  // a stroke across the box takes about a fifth of a second
-      p.style.strokeDasharray = `${len} ${len}`
-      const a = p.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: ms, delay: t, fill: 'both', easing: 'ease-in-out' })
+      // the gap is longer than the stroke and the line starts a little before it: its round end would show otherwise
+      p.style.strokeDasharray = `${len} ${len + 2 * WIDEST}`
+      const a = p.animate([{ strokeDashoffset: len + WIDEST }, { strokeDashoffset: 0 }], { duration: ms, delay: t, fill: 'both', easing: 'ease-in-out' })
       t += ms + 30
       return a
     })
@@ -44,8 +52,9 @@ export function Animated({ el, className }: { el: string; className?: string }) 
   if (!g) return <span className={className}><Glyph el={el} /></span>
   return (
     <svg ref={ref} className={'drawn ' + (className ?? '')} viewBox={viewBox(g)} onClick={() => { track('replay', { el }); setRun(run + 1) }} role="img" aria-label={`${el}, drawn stroke by stroke; click to replay`}>
-      {g.d.map((d, i) => <path key={'g' + i} className="ghost" d={d} />)}
-      {g.d.map((d, i) => <path key={'i' + i + '-' + run} className="ink" d={d} />)}
+      <defs>{shapes(g).map((s, i) => <clipPath key={i} id={name + i}><path d={s} /></clipPath>)}</defs>
+      {shapes(g).map((s, i) => <path key={'g' + i} className="ghost" d={s} />)}
+      {g.d.map((d, i) => <path key={'i' + i + '-' + run} className="ink" d={d} strokeWidth={WIDEST + 2} clipPath={`url(#${name + i})`} />)}
     </svg>
   )
 }
@@ -54,6 +63,7 @@ export function Animated({ el, className }: { el: string; className?: string }) 
  * All of them, always: the more strokes, the smaller the frames (style.css), so that 29 fit where 5 do. */
 export function StrokeOrder({ el, compact }: { el: string; compact?: boolean }) {
   const g = useDrawing(el)
+  const name = useName()
   if (!g || g.d.length < 2) return null
   const vb = viewBox(g)
   const [bx, by, side] = g.box ?? [0, 0, 109]
@@ -67,8 +77,10 @@ export function StrokeOrder({ el, compact }: { el: string; compact?: boolean }) 
               <svg viewBox={vb} aria-label={`stroke ${i + 1}`}>
                 <line className="guide" x1={bx} y1={by + side / 2} x2={bx + side} y2={by + side / 2} />
                 <line className="guide" x1={bx + side / 2} y1={by} x2={bx + side / 2} y2={by + side} />
-                {g.d.slice(0, i).map((p, j) => <path key={j} className="done" d={p} />)}
-                <path className="now" d={d} />
+                {/* each shape is written once, in the first frame, and used by name in the frames after */}
+                {i === 0 && <defs>{shapes(g).map((s, j) => <path key={j} id={name + j} d={s} />)}</defs>}
+                {g.d.slice(0, i).map((_, j) => <use key={j} className="done" href={'#' + name + j} />)}
+                <use className="now" href={'#' + name + i} />
                 <circle className="start" cx={x} cy={y} r={4.5 * r} />
               </svg>
               <span className="n">{i + 1}</span>
