@@ -105,7 +105,7 @@ export function Quiz({ el, onDone, unknown = 'new to me' }: { el: string; onDone
   })
   return (
     <div className="quiz">
-      <div className="prompt"><Animated key={el} el={el} wait /></div>
+      <div className="prompt"><Animated key={el} el={el} /></div>
       <p className="sub">{stage === 'meaning' ? 'What does it mean?' : 'How is it read?'}</p>
       {/* a new question, new buttons: one kept from the meaning question (the right answer is in both) would stay
           focused, and on a phone lit as if touched: the right reading, marked before any answer */}

@@ -51,7 +51,10 @@ export function startAnalytics() {
       disable_session_recording: true,
       disable_surveys: true,
       capture_pageview: true,
+      capture_exceptions: true,  // what breaks is sent too: an error, a file that did not load (the stroke data, Strokes.tsx)
     })
+    // which build an event is from (the commit deployed): whether a phone is on the new version or an old one
+    ph.register({ build: (import.meta.env.VITE_BUILD as string | undefined)?.slice(0, 7) })
     send = (e, data) => ph.capture(e, data)
     waiting.splice(0).forEach(([e, d]) => send!(e, d))
   }).catch(() => {})

@@ -38,6 +38,7 @@ jobs:
       - run: pnpm run check
         env:
           VITE_POSTHOG_KEY: ${{ vars.POSTHOG_PROJECT_TOKEN }}
+          VITE_BUILD: ${{ github.sha }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -9,10 +9,14 @@ import { loadPace } from './prefs'
  * carries the box around it, [x, y, side]. A stroke is shown as a brush leaves it, by its kind (brush.ts). */
 type Drawing = { d: string[]; t?: string; box?: [number, number, number] }
 
-// 850 kB gzipped, so it is fetched only when the first card is shown, then kept
+// 850 kB gzipped, in a file of its own: asked for as the app starts (main.tsx), before the new version of everything
+// else is, so that it is there by the first kanji or soon after, then kept
 let all: Record<string, Drawing> | null = null
 let loading: Promise<Record<string, Drawing>> | null = null
-const load = () => loading ??= import('./data/strokes.json').then(m => (all = m.default as unknown as Record<string, Drawing>))
+// a fetch that failed is not kept: the next card asks again
+const load = () => loading ??= import('./data/strokes.json').then(m => (all = m.default as unknown as Record<string, Drawing>), e => { loading = null; throw e })
+/** Ask for the drawings now. One that fails here is asked for again, and reported, by the first kanji shown. */
+export const startDrawings = () => { load().catch(() => {}) }
 
 export function useDrawing(el: string): Drawing | null | undefined {
   const [, ready] = useState(0)
@@ -31,7 +35,7 @@ const useName = () => 'k' + useId().replace(/[^a-zA-Z0-9]/g, '')
 /** The element drawn stroke by stroke, fast, over a faint copy of itself; click to draw it again. What moves is a
  * wide line along the middle of each stroke, seen only through the stroke's shape. The card has it, and a question
  * about a kanji (Quiz.tsx): what is asked is the kanji as it is written, the same shape on every device. */
-export function Animated({ el, className, wait }: { el: string; className?: string; wait?: boolean }) {
+export function Animated({ el, className }: { el: string; className?: string }) {
   const g = useDrawing(el)
   const ref = useRef<SVGSVGElement>(null)
   const [run, setRun] = useState(0)
@@ -52,8 +56,10 @@ export function Animated({ el, className, wait }: { el: string; className?: stri
     })
     return () => anims.forEach(a => a.cancel())
   }, [g, run, el])
-  // wait: while the drawings are on their way the place is kept empty, so that no kanji is shown in a font first
-  if (g === undefined && wait) return <svg className={'drawn ' + (className ?? '')} aria-hidden />
+  // while the drawings are on their way the place is kept empty: a kanji is never shown in a font in place of its
+  // drawing, on a card or in a question. Every kanji has a drawing; eight rare parts have none (亍 帀 亏 𢦏 冃 丽 廌 杀)
+  // and are text
+  if (g === undefined) return <svg className={'drawn ' + (className ?? '')} aria-hidden />
   if (!g) return <span className={className}><Glyph el={el} /></span>
   return (
     <svg ref={ref} className={'drawn ' + (className ?? '')} viewBox={viewBox(g)} onClick={() => { track('replay', { el }); setRun(run + 1) }} role="img" aria-label={`${el}, drawn stroke by stroke; click to replay`}>
