@@ -2,22 +2,56 @@ import { MEANING, empty, type Store } from './srs'
 import { read } from './past'
 import { events, setEvents, track } from './track'
 import { notes, setNotes } from './notes'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { applyTheme, loadTheme, type Theme } from './theme'
-import { BEGINNER, BREADTH, LEVELS, T, mu, startAt, temp } from './levels'
+import { BREADTH, LEVELS, T, known, startAt } from './levels'
 import { applyKana, loadKana, loadPace, savePace } from './prefs'
 
 const r10 = (x: number) => Math.max(0, Math.round(x / 10) * 10)
-/** What is ahead, the meanings or the readings, where one is by ten kanji or more. */
-const ahead = (s: Store) => {
-  const m = mu(s, 'm'), r = mu(s, 'r')
-  return Math.abs(m - r) < 10 ? '' : ` You knew ${m > r ? 'the meaning' : 'the reading'} of about ${r10(Math.max(m, r))}.`
+/** The level now: how many kanji are known, each card by its chance of recall and the rest by the chance it was known
+ * before the first card (known, in levels.ts); by meaning and by reading where the two are ten kanji or more apart. */
+const level = (s: Store) => {
+  const { meaning: m, reading: r } = known(s)
+  return Math.abs(m - r) < 10 ? `about ${r10((m + r) / 2)} kanji` : `about ${r10(m)} kanji by meaning, ${r10(r)} by reading`
 }
-/** p = 0.9 and 0.1 lie 1.28 T either side of μ. */
-const fit = (s: Store) => ((s.answers?.length ?? 0) < 10
-  ? `You knew about ${r10(mu(s))} kanji before.`
-  : `From your answers: you knew about ${r10(mu(s))} kanji before, nearly all of the ${r10(mu(s) - 1.28 * temp(s))} easiest and few beyond the ${r10(mu(s) + 1.28 * temp(s))}th.`) + ahead(s)
 
+/** A thing on or off, drawn as the kinds of question are on the learn tab. */
+const Switch = ({ on, flip, label }: { on: boolean; flip: (on: boolean) => void; label: string }) =>
+  <button className="sw" role="switch" aria-checked={on} aria-label={label} onClick={() => flip(!on)} />
+
+/** A window to set the level in: the official lists as a table, from the fewest kanji to the most, the one set marked,
+ * and under them a number of one's own. A click on a row, or Enter on a number, sets it and closes the window; Escape
+ * or a click outside closes it with nothing changed. */
+function Levels({ set, close, begin }: { set: number; close: () => void; begin: (l: { mu: number; T: number; label?: string }) => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => { ref.current?.showModal() }, [])
+  const take = (l: { mu: number; T: number; label?: string }) => { begin(l); close() }
+  return (
+    <dialog className="levels" ref={ref} onClose={close} onClick={e => { if (e.target === ref.current) close() }}>
+      <h3>Set your level</h3>
+      <p className="said">About how many kanji you know already. Your answers adjust it from there.</p>
+      <table>
+        <tbody>
+          {LEVELS.map((l, i) => { const [name, n] = l.label.split(', '); return (
+            <tr key={l.label} className={i === set ? 'on' : ''} onClick={() => take(l)}>
+              <td><button>{name}</button></td><td>{n ?? 'none yet'}</td><td>{i === set && 'set'}</td>
+            </tr>
+          ) })}
+          <tr>
+            <td>your own number</td>
+            <td><input className="num" type="number" min={0} max={2136} step={50} placeholder="1200" aria-label="about how many kanji you know"
+              onKeyDown={e => { if (e.key === 'Enter' && e.currentTarget.value) take({ mu: +e.currentTarget.value, T }) }} /> kanji</td><td />
+          </tr>
+        </tbody>
+      </table>
+      <button className="lk" onClick={close}>cancel</button>
+    </dialog>
+  )
+}
+
+/** One grid: what is set, in a column of grey labels that end where the controls begin; the controls, all starting on
+ * one line and the dropdowns and sliders of one width; and after a control, in grey, what it is set to in words.
+ * Three groups with space between: how the app looks and sounds, what is asked, and the progress kept. */
 export function Settings({ store, onReplace, autoSpeak, setAutoSpeak }: { store: Store; onReplace: (s: Store) => void; autoSpeak: boolean; setAutoSpeak: (on: boolean) => void }) {
   const exportIt = () => {
     const a = document.createElement('a')
@@ -37,52 +71,70 @@ export function Settings({ store, onReplace, autoSpeak, setAutoSpeak }: { store:
     if (l.mu !== store.start?.mu) track('start', { mu: l.mu, ...(l.label && { level: l.label.split(', ')[0] }), in: 'settings' })
     onReplace(startAt(store, l))
   }
+  const care = store.care ?? MEANING
+  const listed = LEVELS.findIndex(l => l.mu === store.start?.mu)
+  // the level is shown as it is now, with what it was set to; the table to set it from opens in a window of its own
+  const [pick, setPick] = useState(false)
+  // the slider's middle is the speed the app came with; each end three times slower or faster, in steps of equal ratio
+  const at = -Math.log(pace) / Math.log(3)
   return (
     <div className="settings">
-      <label className="field">Colours
-        <select value={theme} onChange={e => { const t = e.target.value as Theme; setTheme(t); applyTheme(t) }}>
+      <span className="l">Colours</span>
+      <span className="c">
+        <select value={theme} aria-label="colours" onChange={e => { const t = e.target.value as Theme; setTheme(t); applyTheme(t) }}>
           <option value="system">as the system</option>
           <option value="light">light</option>
           <option value="dark">dark</option>
         </select>
-      </label>
-      <label className="toggle"><input type="checkbox" checked={autoSpeak} onChange={e => setAutoSpeak(e.target.checked)} /> read each new kanji aloud (browser's Japanese voice)</label>
-      <label className="toggle"><input type="checkbox" checked={kana} onChange={e => { const on = e.target.checked; setKana(on); applyKana(on); track('kana', { on }) }} /> show the reading above each word of a card (hidden, it shows under a mouse or after a tap)</label>
-      {/* the middle is the speed the app came with; each end three times slower or faster (the slider is in steps of equal ratio) */}
-      <label className="field">Kanji drawing speed
-        <span>slow</span>
-        <input type="range" min={-1} max={1} step={0.1} value={-Math.log(pace) / Math.log(3)} aria-label="how fast a kanji is drawn"
+      </span>
+      <span className="l">Drawing speed</span>
+      <span className="c">
+        <input type="range" min={-1} max={1} step={0.1} value={at} aria-label="how fast a kanji is drawn"
           onChange={e => { const slow = +e.target.value === 0 ? 1 : 3 ** -e.target.value; setPace(slow); savePace(slow) }} onPointerUp={() => track('pace', { slow: +pace.toFixed(2) })} />
-        <span>fast</span>
-      </label>
-      <label className="field">Start from
-        <select value={store.start && LEVELS.findIndex(l => l.mu === store.start?.mu) < 0 ? -1 : Math.max(0, LEVELS.findIndex(l => l.mu === store.start?.mu))} onChange={e => begin(LEVELS[+e.target.value])}>
-          {LEVELS.map((l, i) => <option key={l.label} value={i}>{l.label}</option>)}
-          {LEVELS.findIndex(l => l.mu === store.start?.mu) < 0 && store.start && <option value={-1} disabled>your own guess</option>}
-        </select>
-        or about
-        <input className="num" type="number" min={0} max={2136} step={50} placeholder="1200"
-          onKeyDown={e => { if (e.key === 'Enter') begin({ mu: +e.currentTarget.value, T }) }}
-          onBlur={e => { if (e.currentTarget.value) begin({ mu: +e.currentTarget.value, T }) }} /> kanji
-      </label>
-      <label className="field">Next kanji
-        <select value={store.tau ?? 0} onChange={e => onReplace({ ...store, tau: +e.target.value })}>
+        <span className="said">{Math.abs(at) < 0.05 ? 'normal' : `${(pace < 1 ? 1 / pace : pace).toFixed(1)}× ${pace < 1 ? 'faster' : 'slower'}`}</span>
+      </span>
+      <span className="l">Word readings</span>
+      <span className="c">
+        <Switch on={kana} label="the reading above each word of a card" flip={on => { setKana(on); applyKana(on); track('kana', { on }) }} />
+        <span className="said">{kana ? 'shown above each word' : 'hidden until the word is hovered or tapped'}</span>
+      </span>
+      <span className="l">Read aloud</span>
+      <span className="c">
+        <Switch on={autoSpeak} label="read each new kanji aloud" flip={setAutoSpeak} />
+        <span className="said">{autoSpeak ? 'each new kanji' : 'only when clicked'}</span>
+      </span>
+
+      <span className="l gap">Your level</span>
+      <span className="c gap">
+        {/* one run of text, so that the three stand on one line whatever their sizes */}
+        <span className="run">{level(store)}{store.start && <span className="said">set to {listed >= 0 ? LEVELS[listed].label.split(', ')[0] : `${r10(store.start.mu)} kanji`}</span>}<button className="lk" onClick={() => setPick(true)}>change</button></span>
+        {pick && <Levels set={store.start ? listed : 0}close={() => setPick(false)} begin={begin} />}
+      </span>
+      <span className="l">Next kanji</span>
+      <span className="c">
+        <select value={store.tau ?? 0} aria-label="which kanji comes next" onChange={e => onReplace({ ...store, tau: +e.target.value })}>
           {BREADTH.map(b => <option key={b.tau} value={b.tau}>{b.label}</option>)}
         </select>
-      </label>
-      <label className="field">Review by
-        <span>meaning {Math.round((store.care ?? MEANING) * 100)}%</span>
-        <input type="range" min={0} max={100} step={1} value={Math.round((1 - (store.care ?? MEANING)) * 100)} aria-label="how much the reading counts in when a kanji is asked again"
-          onChange={e => onReplace({ ...store, care: 1 - +e.target.value / 100 })} onPointerUp={() => track('care', { meaning: store.care ?? MEANING })} />
-        <span>reading {100 - Math.round((store.care ?? MEANING) * 100)}%</span>
-      </label>
-      {mu(store) > BEGINNER && <p>{fit(store)} Every quiz answer refines this.</p>}
-      <p><a href="#kanji/seen">{Object.keys(store.cards).length} kanji and parts seen</a>, {store.log.length} reviews, {events().length} answers and clicks logged. Progress is stored in this browser only.</p>
-      <div className="row">
-        <button className="next" onClick={exportIt}>export progress</button>
-        <label className="next">import<input type="file" accept="application/json" hidden onChange={e => importIt(e.target.files?.[0])} /></label>
-        <button className="next bad" onClick={() => { if (confirm('Forget all progress?')) { onReplace(empty()); setEvents([]) } }}>reset</button>
-      </div>
+      </span>
+      <span className="l">Review by</span>
+      <span className="c">
+        <input type="range" min={0} max={100} step={1} value={Math.round((1 - care) * 100)} aria-label="how much the reading counts in when a kanji is asked again"
+          onChange={e => onReplace({ ...store, care: 1 - +e.target.value / 100 })} onPointerUp={() => track('care', { meaning: care })} />
+        <span className="said">meaning {Math.round(care * 100)}%, reading {100 - Math.round(care * 100)}%</span>
+      </span>
+
+      <span className="l gap">Progress</span>
+      <span className="c gap"><span><a href="#kanji/seen">{Object.keys(store.cards).length} kanji and parts seen</a><span className="said">, {store.log.length} reviews, {events().length} answers and clicks</span></span></span>
+      <span className="l">Saved</span>
+      <span className="c">
+        <span className="said">on this device only, in this browser</span>
+      </span>
+      <span className="l" />
+      <span className="c acts">
+        <button onClick={exportIt}>export</button>
+        <label>import<input type="file" accept="application/json" hidden onChange={e => importIt(e.target.files?.[0])} /></label>
+        <button className="bad" onClick={() => { if (confirm('Forget all progress?')) { onReplace(empty()); setEvents([]) } }}>reset</button>
+      </span>
     </div>
   )
 }

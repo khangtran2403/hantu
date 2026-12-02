@@ -329,12 +329,16 @@ export const marks = (s: Store, el: string): string => {
 
 /** Share of the kanji in text the learner knows now, by meaning and by reading: each card by its chances of recall, the
  * rest by the chance it was known before. */
-export const reach = (s: Store, now = Date.now()) => {
+export const reach = (s: Store, now = Date.now()) => known(s, now, true)
+
+/** How many kanji the learner knows now, by meaning and by reading, counted the same way: each card by its chances of
+ * recall, the rest by the chance it was known before. byUse: each kanji as often as it is written, so a share of text. */
+export const known = (s: Store, now = Date.now(), byUse = false) => {
   let meaning = 0, reading = 0
   for (const [ch, k] of Object.entries(KANJI)) {
-    const c = s.cards[ch]
-    meaning += k.freq * (c ? recall(c.m, now) : pOf(s, ch, 'm'))
-    reading += k.freq * (c ? recall(c.r ?? c.m, now) : pOf(s, ch, 'r'))
+    const c = s.cards[ch], w = byUse ? k.freq : 1
+    meaning += w * (c ? recall(c.m, now) : pOf(s, ch, 'm'))
+    reading += w * (c ? recall(c.r ?? c.m, now) : pOf(s, ch, 'r'))
   }
   return { meaning, reading }
 }

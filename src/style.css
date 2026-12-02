@@ -340,9 +340,48 @@ i.s1 { background: var(--s1); } i.s2 { background: var(--s2); } i.s3 { backgroun
 .reading .you-dot { fill: var(--paper); stroke: var(--ink); stroke-width: 1.5; }
 .tip { position: absolute; top: 40px; transform: translateX(12px); background: var(--float); border: 1px solid var(--faint); border-radius: 6px; padding: 6px 10px; font-size: 12px; display: flex; flex-direction: column; pointer-events: none; white-space: nowrap; }
 
-.settings { max-width: 680px; margin: 0 auto; }
-.settings .row { display: flex; gap: 12px; margin-top: 16px; }
-.toggle { display: flex; gap: 8px; align-items: center; font-size: 15px; }
+/* settings: one grid. Grey labels in a column, ending where the controls begin; the controls all start on one line,
+   dropdowns and sliders one width; after a control, in grey, what it is set to. Every row one height; a group of rows
+   is set off by space (.gap) */
+.settings { max-width: 620px; margin: 0 auto; display: grid; grid-template-columns: max-content 1fr; column-gap: 24px; align-items: center; font-size: 15px; }
+.settings > * { min-height: 40px; display: flex; align-items: center; }
+.settings .l { justify-content: flex-end; color: var(--muted); }
+.settings .c { gap: 4px 12px; flex-wrap: wrap; }
+.settings .gap { margin-top: 20px; }
+.settings .said { color: var(--muted); font-size: 13px; }
+.settings select, .settings input[type=range] { width: 200px; flex: none; margin: 0; }
+.settings select { font-size: 15px; padding-left: 0; }
+.settings input[type=range] { accent-color: var(--ink); }
+.settings .num { width: 110px; font: inherit; color: inherit; background: transparent; border: 0; border-bottom: 1.5px solid var(--faint); border-radius: 0; padding: 4px 0; outline: none; -moz-appearance: textfield; appearance: textfield; }
+.settings .num:focus { border-color: var(--ink); }
+.settings .num::-webkit-inner-spin-button { -webkit-appearance: none; }
+.settings .sw { width: 30px; height: 16px; border-radius: 999px; flex: none; background: radial-gradient(circle at 8px 50%, var(--paper) 5.5px, transparent 6px) var(--faint); }
+.settings .sw[aria-checked=true] { background: radial-gradient(circle at 22px 50%, var(--paper) 5.5px, transparent 6px) var(--ink); }
+.settings .sw:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; }
+/* a word that does something, at the end of a row: underlined as a link is */
+.settings .lk { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }  /* in the row's own type: on its line */
+/* the window to set the level in: a table of the official lists, a row a level, the one set in red */
+.settings .run > * { margin-left: 12px; }
+.levels { border: 0; border-radius: 12px; padding: 20px 24px; max-height: calc(100vh - 32px); overflow: auto; background: var(--float); color: var(--ink); box-shadow: var(--float-shadow); font-size: 15px; max-width: calc(100vw - 32px); }
+.levels::backdrop { background: var(--veil); }
+.levels h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.levels p { margin: 0 0 12px; max-width: 300px; }
+.levels table { border-collapse: collapse; width: 100%; margin-bottom: 14px; }
+.levels td { padding: 4px 16px 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--faint) 60%, transparent); white-space: nowrap; }
+.levels td:nth-child(2) { color: var(--muted); font-variant-numeric: tabular-nums; }
+.levels td:last-child { padding-right: 0; font-size: 13px; color: var(--accent); width: 24px; }
+.levels tr:has(button) { cursor: pointer; }
+.levels tr.on button { color: var(--accent); }
+@media (hover: hover) { .levels tr:has(button):hover td:first-child { text-decoration: underline; text-underline-offset: 3px; } }
+.levels .num { width: 64px; }
+@media (hover: hover) { .settings .lk:hover { color: var(--ink); } }
+/* what is done with the progress: words underlined as links are, the one that forgets it all in red */
+.settings .acts { gap: 20px; }
+.settings .acts > * { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--faint); }
+.settings .acts .bad { color: var(--accent); }
+@media (hover: hover) { .settings .acts > *:hover { text-decoration-color: currentColor; } }
+/* a phone: the controls take what the labels leave, so nothing runs off the screen */
+@media (max-width: 560px) { .settings { column-gap: 14px; } .settings select, .settings input[type=range] { width: min(200px, 100%); } }
 
 @media (max-width: 760px) {
   .app { padding: 0 16px 48px; }
@@ -402,9 +441,6 @@ main > .card, .learn > .card, .learn > .revealed { margin-block: auto; width: 10
 .ktip .kr { font: 12px var(--jp); color: var(--muted); }
 .ktip.word .km { white-space: normal; text-align: center; max-width: 260px; }  /* a word's meaning can be a line or two */
 @media (hover: hover) { .kt:hover { color: var(--accent); } }
-.settings .field { display: flex; gap: 12px; align-items: baseline; margin: 10px 0; }
-.settings select { font-size: 15px; }
-.settings input[type=range] { flex: 0 1 180px; min-width: 80px; accent-color: var(--ink); align-self: center; }
 .start { max-width: 420px; margin: 12vh auto 0; display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
 .start p { margin: 0 0 6px; }
 .start .next { justify-content: center; }
@@ -417,7 +453,6 @@ main > .card, .learn > .card, .learn > .revealed { margin-block: auto; width: 10
 /* unseen kanji by difficulty: ink as dark as the chance it was known before */
 .cell[style*="--p"] { color: color-mix(in srgb, var(--ink) calc(var(--p) * 100%), var(--faint)); }
 .edge { font: 18px/1.4 var(--jp); letter-spacing: 2px; color: var(--ink); white-space: nowrap; }  /* the ten kanji keep together */
-.settings .num { width: 80px; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--faint); border-radius: 6px; padding: 4px 8px; }
 
 /* quiz: a meaning among 4, then a reading among 4 */
 .quiz { display: flex; flex-direction: column; align-items: center; gap: 14px; align-self: stretch; }
