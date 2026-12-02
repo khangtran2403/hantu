@@ -5,6 +5,7 @@ import { notes, setNotes } from './notes'
 import { useState } from 'react'
 import { applyTheme, loadTheme, type Theme } from './theme'
 import { BEGINNER, BREADTH, LEVELS, T, mu, startAt, temp } from './levels'
+import { PACES, applyKana, loadKana, loadPace, savePace } from './prefs'
 
 const r10 = (x: number) => Math.max(0, Math.round(x / 10) * 10)
 /** What is ahead, the meanings or the readings, where one is by ten kanji or more. */
@@ -29,6 +30,8 @@ export function Settings({ store, onReplace, autoSpeak, setAutoSpeak }: { store:
     if (s?.cards && s?.log) { onReplace(read(s, evs ?? [])); if (evs) setEvents(evs); if (own) setNotes(own) }
   })
   const [theme, setTheme] = useState<Theme>(loadTheme)
+  const [pace, setPace] = useState(loadPace)
+  const [kana, setKana] = useState(loadKana)
   /** Another starting level, off the list or a number of one's own: logged when it is another than the one set. */
   const begin = (l: { mu: number; T: number; label?: string }) => {
     if (l.mu !== store.start?.mu) track('start', { mu: l.mu, ...(l.label && { level: l.label.split(', ')[0] }), in: 'settings' })
@@ -44,6 +47,12 @@ export function Settings({ store, onReplace, autoSpeak, setAutoSpeak }: { store:
         </select>
       </label>
       <label className="toggle"><input type="checkbox" checked={autoSpeak} onChange={e => setAutoSpeak(e.target.checked)} /> read each new kanji aloud (browser's Japanese voice)</label>
+      <label className="toggle"><input type="checkbox" checked={kana} onChange={e => { const on = e.target.checked; setKana(on); applyKana(on); track('kana', { on }) }} /> show the reading above each word of a card (hidden, it shows under a mouse or after a tap)</label>
+      <label className="field">Kanji is drawn
+        <select value={pace} onChange={e => { const slow = +e.target.value; setPace(slow); savePace(slow); track('pace', { slow }) }}>
+          {PACES.map(p => <option key={p.slow} value={p.slow}>{p.label}</option>)}
+        </select>
+      </label>
       <label className="field">Start from
         <select value={store.start && LEVELS.findIndex(l => l.mu === store.start?.mu) < 0 ? -1 : Math.max(0, LEVELS.findIndex(l => l.mu === store.start?.mu))} onChange={e => begin(LEVELS[+e.target.value])}>
           {LEVELS.map((l, i) => <option key={l.label} value={i}>{l.label}</option>)}

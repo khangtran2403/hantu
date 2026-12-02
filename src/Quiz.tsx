@@ -60,7 +60,7 @@ export function readingOptions(ch: string): string[] {
 
 const fmtReading = (r: string) => isOn(r) ? r : fmtKun(r)
 
-/** How a kanji sounds: its main readings with their share of use. */
+/** How a kanji sounds: its main readings with their share of use. A mouse resting on one says it, and no more. */
 export function Profile({ ch, cols }: { ch: string; cols?: boolean }) {
   const rs = KANJI[ch].readings.filter((r, i) => i === 0 || r.share >= 0.05).slice(0, 3)
   // a mouse resting on one reading says that one alone, and only it lights up

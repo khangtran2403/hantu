@@ -87,7 +87,7 @@ export const fmtKun = (r: string) => {
 
 /** The readings as written for the card, most important first, each with its share among the card's words.
  * The reading of the kanji on its own is red. Click or tap one to hear it; a mouse resting on it also says it and
- * shows the words that use it. */
+ * shows the words that use it. Under a mouse, or tapped, it has the app's tooltip, which says the share in words. */
 export function Readings({ ch, hover, setHover, className }: { ch: string; hover?: string | null; setHover?: (r: string | null) => void; className?: string }) {
   const k = KANJI[ch]
   // its romaji shows under a reading while a mouse is on it; after a tap, for a few seconds (which tap: to show it anew)
@@ -98,7 +98,7 @@ export function Readings({ ch, hover, setHover, className }: { ch: string; hover
     <div className={'readings' + (className ? ' ' + className : '')}>
       {k.readings.map(({ r, share }) => (
         <button key={r} className={'rd' + (k.written && share < 0.05 ? ' rare' : '') + (r === k.alone?.reading ? ' alone' : '') + (hover && hover !== r ? ' dim' : '')}
-          onClick={() => { speak(say(r)); if (tapped()) setSaid([r, Date.now()]) }} onPointerEnter={e => { if (hovers(e)) { setHover?.(r); hoverSay(say(r)) } }} onPointerLeave={e => { if (hovers(e)) { setHover?.(null); hoverSay(null) } }}>
+          onClick={e => { speak(say(r)); if (tapped()) { setSaid([r, Date.now()]); showReading(e, ch, r, true) } }} onPointerEnter={e => { if (hovers(e)) { setHover?.(r); hoverSay(say(r)); showReading(e, ch, r, false) } }} onPointerLeave={e => { if (hovers(e)) { setHover?.(null); hoverSay(null); hideTip() } }}>
           <span className="kana">{isOn(r) ? r : fmtKun(r)}<span className={'romaji' + (said?.[0] === r ? ' said' : '')} key={said?.[0] === r ? said[1] : 0}>{isOn(r) ? hira(r) : kata(bare(r).replace('.', ''))} {romaji(r)}</span></span>{k.written && share >= 0.01 && <span className="pct">{Math.round(share * 100)}%</span>}
         </button>
       ))}
@@ -130,7 +130,8 @@ export function Family({ ch, store, open }: { ch: string; store: Store; open: Op
 /** word: c is a word, sense its meaning: nothing more general to add in brackets. general: what goes in the brackets
  * when it is not c's own keyword (々 has none: the kanji it repeats). */
 /** face: the font family c is set in, larger, when the tooltip is about a typeface (Faces.tsx): sense says what kind, reading its name. */
-type Tip = { c: string; reading?: string; sense?: string; word?: boolean; general?: string; face?: string; at: Element; x: number; y: number; below: number; tap: boolean }
+/** text: words alone, with no character over them (a figure explained: sense says it); c is then its name in the log. */
+type Tip = { c: string; reading?: string; sense?: string; word?: boolean; general?: string; face?: string; text?: boolean; at: Element; x: number; y: number; below: number; tap: boolean }
 let setShown: (t: Tip | null) => void = () => {}
 let shown: { c: string; since: number; tap: boolean } | null = null
 export const showTip = (t: Tip) => { hideTip(); shown = { c: t.c, since: Date.now(), tap: t.tap }; setShown(t) }
@@ -142,6 +143,23 @@ export function hideTip() {
   shown = null
   setShown(null)
   if (Date.now() - since >= 500) track('tip', { c, ms: Date.now() - since, ...(tap && { tap }) })
+}
+
+/** A figure explained in words, in the app's tooltip: for onPointerEnter (a mouse) and onClick (a tap). */
+export function explain(e: React.SyntheticEvent<Element>, name: string, words: string, tap: boolean) {
+  const r = e.currentTarget.getBoundingClientRect()
+  showTip({ c: name, sense: words, word: true, text: true, at: e.currentTarget, x: r.left + r.width / 2, y: r.top, below: r.bottom, tap })
+}
+
+/** A reading's tooltip, on its kanji's card: the reading, its romaji under it, and last, in grey, which kind it is (on,
+ * from Chinese, written in katakana; kun, the Japanese word) and how much of the kanji in text is read so: the figure
+ * beside the reading, which counts each of the card's words as often as it is used. */
+export function showReading(e: React.SyntheticEvent<Element>, ch: string, r: string, tap: boolean) {
+  const k = KANJI[ch], share = k.readings.find(x => x.r === r)?.share ?? 0
+  const box = e.currentTarget.getBoundingClientRect()
+  const kind = /^[ァ-ヶー]+$/.test(r) ? 'on reading' : 'kun reading'
+  const how = kind + (!k.written ? '' : share >= 0.01 ? `, ${Math.round(share * 100)}% of ${ch} in text` : ', rare')
+  showTip({ c: bare(r).replace('.', ''), sense: romaji(r), reading: how, word: true, at: e.currentTarget, x: box.left + box.width / 2, y: box.top, below: box.bottom, tap })
 }
 
 /** Its main readings as plain text, for a tooltip: ジン、ニン or き、こ. */
@@ -180,8 +198,8 @@ export function TipLayer() {
   const general = tip.general ?? gloss(tip.c)
   return (
     <div className={'ktip' + (tip.word ? ' word' : '') + (tip.face ? ' face' : '')} role="tooltip" ref={box} style={{ left: tip.x, top: tip.y }}>
-      <b style={tip.face ? { fontFamily: tip.face } : undefined}>{tip.word ? tip.c : <Glyph el={tip.c} />}</b>
-      <span className="km">{tip.sense ?? general}{!tip.word && !tip.face && tip.sense && tip.sense !== general && <span className="kk">{general}</span>}</span>
+      {!tip.text && <b style={tip.face ? { fontFamily: tip.face } : undefined}>{tip.word ? tip.c : <Glyph el={tip.c} />}</b>}
+      <span className="km">{tip.sense ?? (tip.word ? '' : general)}{!tip.word && !tip.face && tip.sense && tip.sense !== general && <span className="kk">{general}</span>}</span>
       {tip.reading && <span className="kr">{tip.reading}</span>}
     </div>
   )
@@ -215,6 +233,7 @@ export function WordTip({ w, children }: { w: { w: string; r: string; g: string 
  * it, and opens its card when clicked (open; but for skip, the kanji whose card this already is); a click anywhere
  * else on the word says it. */
 export function WordRow({ w, ch, dim, open, skip }: { w: Word; ch: string; dim?: boolean; open?: Open; skip?: string }) {
+  const [seen, setSeen] = useState(false)  // clicked or tapped: its reading stays on show where readings are hidden (settings)
   let n = 0  // which kanji of the word, for its sense here
   let before = '', meant: string | undefined  // the kanji last set and what it means here, for a 々 after it
   const sense = () => w.senses?.[n++]
@@ -239,7 +258,7 @@ export function WordRow({ w, ch, dim, open, skip }: { w: Word; ch: string; dim?:
   })()
   return (
     <li className={dim ? 'dim' : ''}>
-      <button className="w" onClick={() => speak(w.r)} onPointerEnter={e => { if (hovers(e)) hoverSay(w.r) }} onPointerLeave={e => { if (hovers(e)) hoverSay(null) }}>
+      <button className={'w' + (seen ? ' seen' : '')} onClick={() => { speak(w.r); setSeen(true) }}onPointerEnter={e => { if (hovers(e)) hoverSay(w.r) }} onPointerLeave={e => { if (hovers(e)) hoverSay(null) }}>
         {w.furigana.map(([part, r], i) => r
           ? <ruby key={i} className={part === ch ? 'me' : ''}>{[...part].map((c, j) => {
             // 々 stands for the kanji before it: its tooltip names that kanji, its click opens that kanji's card
@@ -391,7 +410,7 @@ export function Card({ el, store, open, autoSpeak = false, got, word }: { el: st
       <div className="hero">
         {k && <Popularity ch={el} />}
         <div className="top">
-          <StrokeOrder key={el} el={el} compact />
+          <StrokeOrder key={'order ' + el} el={el} compact />
           <Animated key={el} el={el} className="big" />
           {k && <Readings ch={el} hover={hover} setHover={setHover} className={'aside' + (got?.reading ? ' got' : '')} />}
         </div>

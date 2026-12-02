@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { WIDEST, outline } from './brush'
 import { Glyph } from './Card'
 import { track } from './track'
+import { loadPace } from './prefs'
 
 /** How an element is drawn (KanjiVG): strokes in order as SVG paths in a 109 × 109 box, each the line through the
  * middle of a stroke, and t, the kind of each stroke, one character a stroke; a part taken from inside a kanji
@@ -39,13 +40,14 @@ export function Animated({ el, className, wait }: { el: string; className?: stri
     const paths = [...ref.current?.querySelectorAll<SVGPathElement>('path.ink') ?? []]
     if (reduced()) return
     let t = 0
+    const slow = loadPace()
     const anims = paths.map(p => {
       const len = p.getTotalLength()
-      const ms = 50 + len * 1.4  // a stroke across the box takes about a fifth of a second
+      const ms = (50 + len * 1.4) * slow  // a stroke across the box takes about a fifth of a second, at the speed set (settings)
       // the gap is longer than the stroke and the line starts a little before it: its round end would show otherwise
       p.style.strokeDasharray = `${len} ${len + 2 * WIDEST}`
       const a = p.animate([{ strokeDashoffset: len + WIDEST }, { strokeDashoffset: 0 }], { duration: ms, delay: t, fill: 'both', easing: 'ease-in-out' })
-      t += ms + 30
+      t += ms + 30 * slow
       return a
     })
     return () => anims.forEach(a => a.cancel())

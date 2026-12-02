@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { save, type Store } from './srs'
 import { load } from './past'
 import type { Word } from './data'
-import { Card, TipLayer, hideTip } from './Card'
+import { Card, TipLayer, explain, hideTip } from './Card'
+import { hovers, tapped } from './pointer'
 import { Learn } from './Learn'
 import { BEGINNER, mu, reach } from './levels'
 import { Browse } from './Browse'
@@ -51,6 +52,15 @@ export default function App() {
 
   const top = peek[peek.length - 1]
   const can = reach(store, now), pct = { meaning: Math.round(can.meaning * 100), reading: Math.round(can.reading * 100) }
+  /** A figure of the bar said in words, in the app's tooltip: under a mouse, or tapped. */
+  const says = (what: 'meaning' | 'reading', n: number) => {
+    const words = `In a typical text, you know the ${what} of ${n}% of the kanji`
+    return {
+      onPointerEnter: (e: React.PointerEvent) => { if (hovers(e)) explain(e, 'reach ' + what, words, false) },
+      onPointerLeave: (e: React.PointerEvent) => { if (hovers(e)) hideTip() },
+      onClick: (e: React.MouseEvent) => { if (tapped()) explain(e, 'reach ' + what, words, true) },
+    }
+  }
   return (
     <div className="app">
       <header>
@@ -58,11 +68,11 @@ export default function App() {
           {TABS.map(t => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}
         </nav>
         <div className="end">
-          {/* how much of the kanji in text is known: by meaning (an idea), by reading (a voice); in words under a mouse and for a screen reader */}
+          {/* how much of the kanji in text is known: by meaning (an idea), by reading (a voice); each in words in the app's tooltip, and both for a screen reader */}
           {(Object.keys(store.cards).length > 0 || mu(store) > BEGINNER) && (
-            <span className="reach" role="img" title={`Of the kanji in text you know the meaning of ${pct.meaning}% and the reading of ${pct.reading}%`} aria-label={`Of the kanji in text you know the meaning of ${pct.meaning}% and the reading of ${pct.reading}%`}>
-              <span><svg viewBox="0 0 12 12" width="12" height="12"><path d="M4.3 8.3a3.6 3.6 0 1 1 3.4 0v1.2H4.3zM4.9 11.2h2.2" /></svg>{pct.meaning}%</span>
-              <span><svg viewBox="0 0 12 12" width="12" height="12"><path d="M1.5 4.6h1.9l2.8-2.3v7.4L3.4 7.4H1.5zM8.4 4.2a2.6 2.6 0 0 1 0 3.6M10 2.8a4.6 4.6 0 0 1 0 6.4" /></svg>{pct.reading}%</span>
+            <span className="reach" role="img" aria-label={`Of the kanji in text you know the meaning of ${pct.meaning}% and the reading of ${pct.reading}%`}>
+              <span {...says('meaning', pct.meaning)}><svg viewBox="0 0 12 12" width="12" height="12"><path d="M4.3 8.3a3.6 3.6 0 1 1 3.4 0v1.2H4.3zM4.9 11.2h2.2" /></svg>{pct.meaning}%</span>
+              <span {...says('reading', pct.reading)}><svg viewBox="0 0 12 12" width="12" height="12"><path d="M1.5 4.6h1.9l2.8-2.3v7.4L3.4 7.4H1.5zM8.4 4.2a2.6 2.6 0 0 1 0 3.6M10 2.8a4.6 4.6 0 0 1 0 6.4" /></svg>{pct.reading}%</span>
             </span>
           )}
           <button className={'gear' + (tab === 'settings' ? ' on' : '')} onClick={() => setTab('settings')} aria-label="settings">

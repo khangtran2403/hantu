@@ -68,7 +68,7 @@ nav button.on, .gear.on { color: var(--ink); }
 .source { gap: 6px; align-items: center; font-size: 13px; text-decoration: none; }
 @media (hover: hover) { a.gear:hover { color: var(--ink); } }
 .reach, .reach span { display: flex; align-items: center; }
-.reach { font-size: 12px; color: var(--muted); gap: 12px; }
+.reach { font-size: 12px; color: var(--muted); gap: 12px; cursor: default; }  /* a figure with a tooltip, as a typeface is: an arrow, not the bar for selecting text */
 .reach span { gap: 4px; }
 .reach svg { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .count { font-size: 11px; color: var(--paper); background: var(--muted); border-radius: 999px; padding: 0 6px; margin-left: 5px; vertical-align: 1px; }
@@ -199,6 +199,9 @@ nav button.on, .gear.on { color: var(--ink); }
 .words li.dim > * { opacity: .3; }
 .words .w { font: 22px/1.9 var(--jp); text-align: left; white-space: nowrap; }
 .words rt { font-size: 9px; letter-spacing: -.06em; color: var(--muted); }
+/* readings switched off in settings: a word's is there while a mouse is on the word, and stays once the word is clicked
+   or tapped; it keeps its room, so nothing moves. A word that was asked (.asked) is an answer: always with its reading */
+[data-kana=off] .words:not(.asked) .w:not(.seen):not(:hover) rt { visibility: hidden; }
 .words .me { color: var(--accent); }
 .lit { margin-left: 10px; font-style: italic; color: var(--muted); opacity: .75; }
 .more-words { margin-top: 8px; font-size: 13px; color: var(--muted); }
@@ -564,6 +567,21 @@ main:has(> .graph-wrap) { max-width: none; }
 .graph-bar .go { flex: none; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 @media (hover: hover) { .graph-bar .go:hover { color: var(--ink); } }
 .graph-bar .tile-key { flex: none; }
+/* a field to find a part or a kanji by, first in the bar; what it finds hangs under it, over the graph. Text is typed
+   and selected in it, though in nothing else here (Safari takes no typing where user-select is none) */
+.graph-bar .find { position: relative; flex: 0 1 170px; min-width: 110px; }
+.graph-bar .search { width: 100%; font-size: 14px; padding: 4px 2px; -webkit-user-select: text; user-select: text; }
+.graph-bar .found { position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; display: flex; flex-direction: column; min-width: 100%; padding: 4px 0;
+  border-radius: 10px; background: var(--float); box-shadow: var(--float-shadow); white-space: nowrap; }
+.graph-bar .found button { text-align: left; padding: 4px 12px; font-size: 14px; }
+.graph-bar .found button b { font-weight: 400; font-size: 20px; margin-right: 6px; }
+.graph-bar .found button:first-child, .graph-bar .found button:focus-visible { color: var(--accent); }  /* the one Enter takes */
+@media (hover: hover) { .graph-bar .found button:hover { color: var(--accent); } }
+.graph-bar .found .sub { padding: 4px 12px; }
+/* a narrow window: the field has a row of its own (beside it the node shown and the way back had no room left), in type
+   a phone does not zoom into */
+@media (max-width: 760px) { .graph-bar { flex-wrap: wrap; row-gap: 2px; } .graph-bar .find { flex-basis: 100%; } }
+@media (hover: none) and (pointer: coarse) { .graph-bar .search { font-size: 16px; } }
 .graph { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; user-select: none; }
 .graph > svg { width: 100%; height: 100%; display: block; }
 .graph marker path { fill: var(--muted); }

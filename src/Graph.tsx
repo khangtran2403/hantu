@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { COMP, KANJI, POS, gloss } from './data'
+import { COMP, KANJI, ORDER, POS, gloss } from './data'
+import { rank } from './Browse'
 import type { Store } from './srs'
 import { standing } from './levels'
 import { STROKES, treeOf } from './Card'
@@ -437,6 +438,12 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
   }
   // a click shows the node's own graph; a click on the node whose graph it is opens its card, as "its card" in the bar does
   const click = (id: string) => id === focus ? open(id) : see(id)
+  // found by what is typed, as in the kanji tab (rank in Browse.tsx): the best answers first, the first few. One chosen
+  // is shown as one clicked in the graph is: a node's own graph, the card of a kanji nothing is built from
+  const [q, setQ] = useState('')
+  const found = useMemo(() => q.trim() ? ORDER.map(el => [el, rank(el, q)] as const).filter(([, r]) => r > 0).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([el]) => el) : [], [q])
+  const isNode = useMemo(() => new Set(nodes.map(n => n.id)), [nodes])
+  const pick = (el: string) => { track('search', { q: q.trim().slice(0, 40), el, in: 'graph' }); setQ(''); isNode.has(el) ? see(el) : open(el) }
   const hot = tip?.node?.id ?? tip?.ends?.id ?? tip?.leaf ?? null
   // what the pointer rests on for half a second or more, logged as a card's tooltip is
   useEffect(() => {
@@ -448,6 +455,18 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
   return (
     <div className="graph-wrap">
       <div className="graph-bar">
+        <span className="find">
+          <input className="search" placeholder="find: 日, sun, にち" value={q} onChange={e => setQ(e.target.value)} onBlur={() => setQ('')}
+            autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="search" aria-label="find a part or a kanji by character, meaning or reading"
+            onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && found[0]) pick(found[0]); else if (e.key === 'Escape') e.currentTarget.blur() }} />
+          {q.trim() && (
+            <span className="found" role="listbox">
+              {/* chosen as the press lands: a click would come after the field has lost the focus and emptied the list */}
+              {found.map(el => <button key={el} role="option" aria-selected={false} className={KANJI[el] ? '' : 'part'} onPointerDown={e => { e.preventDefault(); pick(el) }}><b className="jp">{glyph(el)}</b> {gloss(el)}</button>)}
+              {!found.length && <span className="sub small">nothing found</span>}
+            </span>
+          )}
+        </span>
         <span className="slot">
           {focus
             ? <><button className="sel" onClick={() => open(focus)}><b className="jp">{glyph(focus)}</b> {gloss(focus)}</button><button className="go" onClick={() => open(focus)}>its card</button><button className="go" onClick={() => see(null)}>back<span className="long"> to the whole graph</span></button></>
