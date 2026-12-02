@@ -1,9 +1,9 @@
 /** How the app is shown, as set in settings; kept in this browser. */
 
-/** How fast a kanji is drawn: how many times as long each stroke takes as the speed the app came with. */
-export const PACES = [{ slow: 2.5, label: 'slow' }, { slow: 1, label: 'normal' }, { slow: 0.5, label: 'fast' }]
+/** How fast a kanji is drawn: how many times as long each stroke takes as at the speed the app came with (1), from
+ * a third of that time to three times it. */
 const PACE = 'kanly/pace'
-export const loadPace = (): number => { try { const v = +(localStorage.getItem(PACE) ?? 1); return PACES.some(p => p.slow === v) ? v : 1 } catch { return 1 } }
+export const loadPace = (): number => { try { const v = +(localStorage.getItem(PACE) ?? 1); return v >= 1 / 3.01 && v <= 3.01 ? v : 1 } catch { return 1 } }
 export const savePace = (slow: number) => { try { slow === 1 ? localStorage.removeItem(PACE) : localStorage.setItem(PACE, String(slow)) } catch {} }
 
 /** Whether a card's words have their readings over them. Off, a word shows its reading while a mouse is on it, and

@@ -5,7 +5,7 @@ import { notes, setNotes } from './notes'
 import { useState } from 'react'
 import { applyTheme, loadTheme, type Theme } from './theme'
 import { BEGINNER, BREADTH, LEVELS, T, mu, startAt, temp } from './levels'
-import { PACES, applyKana, loadKana, loadPace, savePace } from './prefs'
+import { applyKana, loadKana, loadPace, savePace } from './prefs'
 
 const r10 = (x: number) => Math.max(0, Math.round(x / 10) * 10)
 /** What is ahead, the meanings or the readings, where one is by ten kanji or more. */
@@ -48,10 +48,12 @@ export function Settings({ store, onReplace, autoSpeak, setAutoSpeak }: { store:
       </label>
       <label className="toggle"><input type="checkbox" checked={autoSpeak} onChange={e => setAutoSpeak(e.target.checked)} /> read each new kanji aloud (browser's Japanese voice)</label>
       <label className="toggle"><input type="checkbox" checked={kana} onChange={e => { const on = e.target.checked; setKana(on); applyKana(on); track('kana', { on }) }} /> show the reading above each word of a card (hidden, it shows under a mouse or after a tap)</label>
-      <label className="field">Kanji is drawn
-        <select value={pace} onChange={e => { const slow = +e.target.value; setPace(slow); savePace(slow); track('pace', { slow }) }}>
-          {PACES.map(p => <option key={p.slow} value={p.slow}>{p.label}</option>)}
-        </select>
+      {/* the middle is the speed the app came with; each end three times slower or faster (the slider is in steps of equal ratio) */}
+      <label className="field">Kanji drawing speed
+        <span>slow</span>
+        <input type="range" min={-1} max={1} step={0.1} value={-Math.log(pace) / Math.log(3)} aria-label="how fast a kanji is drawn"
+          onChange={e => { const slow = +e.target.value === 0 ? 1 : 3 ** -e.target.value; setPace(slow); savePace(slow) }} onPointerUp={() => track('pace', { slow: +pace.toFixed(2) })} />
+        <span>fast</span>
       </label>
       <label className="field">Start from
         <select value={store.start && LEVELS.findIndex(l => l.mu === store.start?.mu) < 0 ? -1 : Math.max(0, LEVELS.findIndex(l => l.mu === store.start?.mu))} onChange={e => begin(LEVELS[+e.target.value])}>
@@ -75,7 +77,7 @@ export function Settings({ store, onReplace, autoSpeak, setAutoSpeak }: { store:
         <span>reading {100 - Math.round((store.care ?? MEANING) * 100)}%</span>
       </label>
       {mu(store) > BEGINNER && <p>{fit(store)} Every quiz answer refines this.</p>}
-      <p><a href="#kanji/seen">{Object.keys(store.cards).length} kanji and parts seen</a>, {store.log.length} reviews, {events().length} answers and clicks logged. Progress is stored in this browser only; export saves all of it as one file.</p>
+      <p><a href="#kanji/seen">{Object.keys(store.cards).length} kanji and parts seen</a>, {store.log.length} reviews, {events().length} answers and clicks logged. Progress is stored in this browser only.</p>
       <div className="row">
         <button className="next" onClick={exportIt}>export progress</button>
         <label className="next">import<input type="file" accept="application/json" hidden onChange={e => importIt(e.target.files?.[0])} /></label>
