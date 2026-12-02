@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { KANJI } from './data'
-import { DELTA, Q_ASK, Q_BEST, RHO, lnCard, lnNew, marks, next, reach, standing } from './levels'
+import { DELTA, LEVELS, Q_ASK, Q_BEST, Q_MIN, RHO, lnCard, lnNew, marks, next, pOf, reach, standing, startAt, update } from './levels'
+import { ask } from './words'
 import { B, DAY, MIN, S0, S1, answer, asked, meet, recall, status, weakest, type Mem, type Store } from './srs'
 
 it('a memory lasts longer after each recall, the more the nearer it was to forgotten', () => {
@@ -150,4 +151,22 @@ it('remembers a kanji\'s meaning and its reading apart, each moved by its own an
   const part = answer(meet(blank, '亻', 0, false, false), '亻', true, true, 10 * MIN)
   expect(part.cards['亻'].r).toBeUndefined()
   expect(marks(part, '亻')).toBe('known')
+})
+
+it('does not ask again what was just answered right: who knows every kanji shown runs out of questions, not into a loop', () => {
+  for (const l of LEVELS) {
+    let s = startAt({ cards: {}, log: [] }, l), now = 0, last = ''
+    for (let i = 0; i < 80; i++) {
+      const a = ask(s, now)
+      if (!a) break
+      expect(a.el, l.label).not.toBe(last)
+      last = a.el
+      s = a.kind === 'new' ? meet(s, a.el, now, true, true, KANJI[a.el] ? update(s, a.el, true, true) : {}, pOf(s, a.el)) : answer(s, a.el, true, true, now)
+      now += 20_000
+    }
+    // a card surely remembered is not asked, whatever else there is; a day later it may be
+    const known = Object.keys(s.cards)[0]
+    expect(next(s, now, 0, { fresh: false, card: id => id === known })).toBeUndefined()
+    expect(lnCard(1, Q_MIN / 2)).toBeGreaterThan(-Infinity)  // put off by a factor only: it is next that leaves it out
+  }
 })

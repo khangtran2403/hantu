@@ -160,6 +160,11 @@ export const Q_BEST = Array.from({ length: 99 }, (_, i) => (i + 1) / 100)
 /** The recall lost at which a card's turn comes, and how sharply it is put off before that. */
 export const Q_ASK = 0.07
 export const DELTA = 0.01
+/** A card is not asked at all until this much of its recall is lost. Being put off is a factor, e^(−q̂/δ) at the
+ * least, and a card written a thousand times more often than anything new still won with it: someone who knew every
+ * kanji shown was asked 俺 again and again, each right answer at full recall changing nothing. With nothing left
+ * that is worth a question there is nothing to ask, until time has passed. */
+export const Q_MIN = 0.01
 
 /** ln of the weight of a kanji never seen, of use f, not known with chance q, that takes `teach` to learn. */
 export const lnNew = (f: number, q: number, teach: number) => Math.log(f * 1e6 + 1e-3) + Math.log(q + 1e-30) - Math.log(effortOf(q, teach))
@@ -177,7 +182,9 @@ export function next(s: Store, now: number, tau = s.tau ?? 0, of: { fresh?: bool
   for (const c of Object.values(s.cards)) {
     if (of.card && !of.card(c.id)) continue
     // the noise changes with every answer, or the same card would be favoured for good
-    const v = lnCard(use(c.id), 1 - weakest(c, now)) + tau * gumbel(c.id, (s.seed ?? 0) + c.reps + 1)
+    const q = 1 - weakest(c, now)
+    if (q < Q_MIN) continue
+    const v = lnCard(use(c.id), q) + tau * gumbel(c.id, (s.seed ?? 0) + c.reps + 1)
     if (v > top) { top = v; best = c.id }
   }
   if (best && (top > w || !els.length)) return { el: best, seen: true }

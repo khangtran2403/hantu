@@ -49,7 +49,7 @@ export function Learn({ store, setStore, open, autoSpeak }: Props) {
   const then = left.filter(el => el !== cur?.el).slice(0, 8)
   return (
     <div className="learn">
-      {!cur ? <div className="empty">{store.off?.length ? 'Nothing to ask.' : `All ${ORDER.length} items learned.`}</div>
+      {!cur ? <div className="empty">{store.off?.length ? 'Nothing to ask.' : Object.keys(store.cards).length < ORDER.length ? 'Nothing to ask now.' : `All ${ORDER.length} items learned.`}</div>
         : cur.kind === 'new' ? <Fresh key={cur.el} el={cur.el} store={store} open={open} autoSpeak={autoSpeak} done={done} then={then} />
         : <Review key={cur.el + cur.kind + store.cards[cur.el]?.reps} id={cur.el} byWord={cur.kind === 'words'} store={store} open={open} autoSpeak={autoSpeak} done={done} />}
       {/* a click leaves the focus where it was (a field being typed in); a key on a toggle is the toggle's alone,
