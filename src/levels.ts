@@ -1,5 +1,5 @@
 import { COMP, D, KANJI, ORDER, POS, extraStrokes, type Tree } from './data'
-import { B, recall, status, weakest, type Answer, type Aspect, type Status, type Store } from './srs'
+import { B, held, missedFor, recall, status, type Answer, type Aspect, type Status, type Store } from './srs'
 
 /*
 What to learn next, at any level.
@@ -165,6 +165,11 @@ export const DELTA = 0.01
  * kanji shown was asked 俺 again and again, each right answer at full recall changing nothing. With nothing left
  * that is worth a question there is nothing to ask, until time has passed. */
 export const Q_MIN = 0.01
+/** A card missed again and again is asked at longer and longer waits: its weight is divided by (1 + missed for / time
+ * since it was asked)^SPACING, so the next wait is of the order of the time it has been missed for, and the waits grow
+ * about as 1, 2, 4, 8 … with no steps set. Asked every minute, a reading missed was right 40% of the time, then 32%,
+ * then 20%: the minute's drill taught nothing, and took the place of every new kanji. */
+export const SPACING = 2
 
 /** ln of the weight of a kanji never seen, of use f, not known with chance q, that takes `teach` to learn. */
 export const lnNew = (f: number, q: number, teach: number) => Math.log(f * 1e6 + 1e-3) + Math.log(q + 1e-30) - Math.log(effortOf(q, teach))
@@ -182,9 +187,9 @@ export function next(s: Store, now: number, tau = s.tau ?? 0, of: { fresh?: bool
   for (const c of Object.values(s.cards)) {
     if (of.card && !of.card(c.id)) continue
     // the noise changes with every answer, or the same card would be favoured for good
-    const q = 1 - weakest(c, now)
+    const q = 1 - held(c, now, s.care)
     if (q < Q_MIN) continue
-    const v = lnCard(use(c.id), q) + tau * gumbel(c.id, (s.seed ?? 0) + c.reps + 1)
+    const v = lnCard(use(c.id), q) - SPACING * Math.log(1 + missedFor(c) / Math.max(1, now - c.m.t)) + tau * gumbel(c.id, (s.seed ?? 0) + c.reps + 1)
     if (v > top) { top = v; best = c.id }
   }
   if (best && (top > w || !els.length)) return { el: best, seen: true }

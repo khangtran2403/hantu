@@ -1,4 +1,4 @@
-import { empty, type Store } from './srs'
+import { MEANING, empty, type Store } from './srs'
 import { read } from './past'
 import { events, setEvents, track } from './track'
 import { notes, setNotes } from './notes'
@@ -58,6 +58,12 @@ export function Settings({ store, onReplace, autoSpeak, setAutoSpeak }: { store:
         <select value={store.tau ?? 0} onChange={e => onReplace({ ...store, tau: +e.target.value })}>
           {BREADTH.map(b => <option key={b.tau} value={b.tau}>{b.label}</option>)}
         </select>
+      </label>
+      <label className="field">Review by
+        <span>meaning {Math.round((store.care ?? MEANING) * 100)}%</span>
+        <input type="range" min={0} max={100} step={1} value={Math.round((1 - (store.care ?? MEANING)) * 100)} aria-label="how much the reading counts in when a kanji is asked again"
+          onChange={e => onReplace({ ...store, care: 1 - +e.target.value / 100 })} onPointerUp={() => track('care', { meaning: store.care ?? MEANING })} />
+        <span>reading {100 - Math.round((store.care ?? MEANING) * 100)}%</span>
       </label>
       {mu(store) > BEGINNER && <p>{fit(store)} Every quiz answer refines this.</p>}
       <p><a href="#kanji/seen">{Object.keys(store.cards).length} kanji and parts seen</a>, {store.log.length} reviews, {events().length} answers and clicks logged. Progress is stored in this browser only; export saves all of it as one file.</p>

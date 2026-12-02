@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { KANJI } from './data'
 import { DELTA, LEVELS, Q_ASK, Q_BEST, Q_MIN, RHO, lnCard, lnNew, marks, next, pOf, reach, standing, startAt, update } from './levels'
 import { ask } from './words'
-import { B, DAY, MIN, S0, S1, answer, asked, meet, recall, status, weakest, type Mem, type Store } from './srs'
+import { B, DAY, MIN, S0, S1, answer, asked, held, meet, missedFor, recall, status, weakest, type Mem, type Store } from './srs'
 
 it('a memory lasts longer after each recall, the more the nearer it was to forgotten', () => {
   const c: Mem = { s: S0, t: 0 }
@@ -132,6 +132,8 @@ it('remembers a kanji\'s meaning and its reading apart, each moved by its own an
   const c = s.cards['時']
   expect(recall(c.m, 10 * MIN)).toBeGreaterThan(0.999)
   expect(weakest(c, 10 * MIN)).toBeCloseTo(Math.exp(-1), 6)
+  expect(held(c, 10 * MIN)).toBeCloseTo(2 / 3 + Math.exp(-1) / 3, 3)     // what its turn comes by: the meaning counts twice the reading
+  expect(held(c, 10 * MIN, 0)).toBeCloseTo(Math.exp(-1), 6)              // or as the learner cares: here by the reading alone
   expect(next({ ...s, mu: 2136 }, 10 * MIN, 0, { fresh: false })).toEqual({ el: '時', seen: true })
   // asked then: the reading right gains a day's memory and more, the meaning, asked far too early to show anything, stays as it was
   s = answer(s, '時', true, true, 10 * MIN)
@@ -169,4 +171,25 @@ it('does not ask again what was just answered right: who knows every kanji shown
     expect(next(s, now, 0, { fresh: false, card: id => id === known })).toBeUndefined()
     expect(lnCard(1, Q_MIN / 2)).toBeGreaterThan(-Infinity)  // put off by a factor only: it is next that leaves it out
   }
+})
+
+it('a card missed again and again is asked at longer and longer waits, and new kanji keep coming', () => {
+  // a beginner who never gets a reading right and always the meaning
+  let s: Store = startAt({ cards: {}, log: [] }, LEVELS[0]), now = 0
+  const at = new Map<string, number[]>(), fresh: boolean[] = []
+  for (let i = 0; i < 150; i++) {
+    const a = ask(s, now)!
+    at.set(a.el, [...(at.get(a.el) ?? []), i])
+    fresh.push(a.kind === 'new')
+    s = a.kind === 'new' ? meet(s, a.el, now, true, false, KANJI[a.el] ? update(s, a.el, true, false) : {}, pOf(s, a.el)) : answer(s, a.el, true, !KANJI[a.el], now)
+    now += 20_000
+  }
+  expect(Math.max(...[...at.values()].map(p => p.length))).toBeLessThanOrEqual(8)   // by the weaker memory alone: 人 over 40 times
+  expect(fresh.slice(-50).filter(Boolean).length).toBeGreaterThanOrEqual(15)        // and three such cards took every question
+  const first = at.get('人')!
+  expect(first[3] - first[2]).toBeGreaterThan(2 * (first[1] - first[0]))
+  // every question is kept, and says for how long a card has been missed
+  expect(s.cards['人'].h!.length).toBe(first.length)
+  expect(missedFor(s.cards['人'])).toBe((first[first.length - 1] - first[0]) * 20_000)
+  expect(missedFor(answer(s, '人', true, true, now).cards['人'])).toBe(0)
 })

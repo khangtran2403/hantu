@@ -393,6 +393,7 @@ main > .card, .learn > .card, .learn > .revealed { margin-block: auto; width: 10
 @media (hover: hover) { .kt:hover { color: var(--accent); } }
 .settings .field { display: flex; gap: 12px; align-items: baseline; margin: 10px 0; }
 .settings select { font-size: 15px; }
+.settings input[type=range] { flex: 0 1 180px; min-width: 80px; accent-color: var(--ink); align-self: center; }
 .start { max-width: 420px; margin: 12vh auto 0; display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
 .start p { margin: 0 0 6px; }
 .start .next { justify-content: center; }

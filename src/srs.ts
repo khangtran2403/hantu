@@ -33,7 +33,11 @@ export const LAPSE = 0.1
 
 export type Mem = { s: number; t: number }
 /** m: the memory of the meaning; r: of the reading (a kanji's card only). */
-export type Card = { id: string; m: Mem; r?: Mem; reps: number; lapses: number }
+/** One question about a card: when, the meaning right or not, the reading right or not (a kanji's card only). */
+export type Ask = [t: number, m: 0 | 1, r?: 0 | 1]
+/** h: every question about it, in order, the first quiz included (a card saved before they were kept has none):
+ * two numbers say how long a memory lasts, not how it came to, one right answer or ten. */
+export type Card = { id: string; m: Mem; r?: Mem; reps: number; lapses: number; h?: Ask[] }
 export type Aspect = 'm' | 'r'
 export type LogEntry = { t: number; id: string; ok: boolean }
 /** The kinds of question: a kanji or a part never seen, a card asked by itself, a card asked through a word (words.ts). */
@@ -44,9 +48,10 @@ export type Answer = [string, 0 | 1, (0 | 1)?]
 /** start: the level picked; mu, T: how many kanji were known before, meaning and reading both, and how blurred that
  * frontier is, fitted to answers (src/levels.ts); mus: how many by meaning and how many by reading;
  * lam: how much their order follows frequency rather than courses; tau: how wide the choice of the next kanji is;
+ * care: how much the meaning counts in a card's turn, the reading the rest (MEANING unless set);
  * off: the kinds of question turned off on the learn screen; v: how it is saved (2: a kanji's meaning and reading
  * remembered apart; earlier ones are read in past.ts). */
-export type Store = { cards: Record<string, Card>; log: LogEntry[]; start?: { mu: number; T: number }; mu?: number; T?: number; lam?: number; mus?: Record<Aspect, number>; answers?: Answer[]; tau?: number; seed?: number; off?: Kind[]; v?: 2 }
+export type Store = { cards: Record<string, Card>; log: LogEntry[]; start?: { mu: number; T: number }; mu?: number; T?: number; lam?: number; mus?: Record<Aspect, number>; answers?: Answer[]; tau?: number; care?: number; seed?: number; off?: Kind[]; v?: 2 }
 type Fit = Partial<Pick<Store, 'mu' | 'T' | 'lam' | 'mus' | 'answers'>>
 
 export const KEY = 'kanly/v1'
@@ -62,6 +67,23 @@ export const recall = (m: Mem, now: number) => Math.exp(-Math.max(0, now - m.t) 
 /** The same for the weaker of a card's memories: the one its turn comes by. */
 export const weakest = (c: Card, now: number) => Math.min(recall(c.m, now), c.r ? recall(c.r, now) : 1)
 
+/** How much of a card is held, the meaning counting twice the reading unless the learner sets it otherwise
+ * (Store.care): what its turn comes by. By the weaker of the
+ * two, a reading never right brought a card back every minute however well its meaning was known, and three such
+ * cards left no room for a new kanji. */
+export const MEANING = 2 / 3
+export const held = (c: Card, now: number, meaning = MEANING) => c.r ? meaning * recall(c.m, now) + (1 - meaning) * recall(c.r, now) : recall(c.m, now)
+
+const ask = (c: Card, now: number, meaning: boolean, reading: boolean): Ask => c.r ? [now, meaning ? 1 : 0, reading ? 1 : 0] : [now, meaning ? 1 : 0]
+/** For how long a card has been missed, question after question with none wholly right between: from the first miss
+ * of the run to the last. 0 after a right answer, and after a first miss. */
+export const missedFor = (c: Card): number => {
+  const h = c.h ?? []
+  let i = h.length
+  while (i > 0 && (!h[i - 1][1] || h[i - 1][2] === 0)) i--
+  return i < h.length ? h[h.length - 1][0] - h[i][0] : 0
+}
+
 /** A memory after an answer. */
 export function asked(m: Mem, ok: boolean, now: number): Mem {
   const q = 1 - recall(m, now)
@@ -76,7 +98,7 @@ export function asked(m: Mem, ok: boolean, now: number): Mem {
 export const meet = (s: Store, id: string, now: number, meaning: boolean, reading: boolean, fit: Fit = {}, p = 0.5): Store => {
   const before = (30 + 120 * p) * (0.75 + Math.random())
   const mem = (knew: boolean): Mem => ({ s: knew ? before : S0, t: now })
-  return { ...s, ...fit, cards: { ...s.cards, [id]: { id, m: mem(meaning), ...(KANJI[id] && { r: mem(reading) }), reps: meaning && reading ? 1 : 0, lapses: 0 } } }
+  return { ...s, ...fit, cards: { ...s.cards, [id]: { id, m: mem(meaning), ...(KANJI[id] && { r: mem(reading) }), reps: meaning && reading ? 1 : 0, lapses: 0, h: [KANJI[id] ? [now, meaning ? 1 : 0, reading ? 1 : 0] : [now, meaning ? 1 : 0]] } } }
 }
 /** Nothing of it known. */
 export const learn = (s: Store, id: string, now: number, fit: Fit = {}): Store => meet(s, id, now, false, false, fit)
@@ -86,7 +108,7 @@ export const knewIt = (s: Store, id: string, now: number, fit: Fit = {}, p = 0.5
 /** After a question about a card: each memory moves by its own answer (a part has no reading to answer for). */
 export const answer = (s: Store, id: string, meaning: boolean, reading: boolean, now: number): Store => {
   const c = s.cards[id], ok = meaning && (reading || !c.r)
-  const card: Card = { ...c, m: asked(c.m, meaning, now), ...(c.r && { r: asked(c.r, reading, now) }), reps: c.reps + 1, lapses: c.lapses + (ok ? 0 : 1) }
+  const card: Card = { ...c, m: asked(c.m, meaning, now), ...(c.r && { r: asked(c.r, reading, now) }), reps: c.reps + 1, lapses: c.lapses + (ok ? 0 : 1), h: [...(c.h ?? []), ask(c, now, meaning, reading)] }
   return { ...s, cards: { ...s.cards, [id]: card }, log: [...s.log, { t: now, id, ok }] }
 }
 
