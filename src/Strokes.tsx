@@ -28,8 +28,9 @@ const shapes = (g: Drawing) => g.d.map((d, i) => outline(d, g.t?.[i]))
 const useName = () => 'k' + useId().replace(/[^a-zA-Z0-9]/g, '')
 
 /** The element drawn stroke by stroke, fast, over a faint copy of itself; click to draw it again. What moves is a
- * wide line along the middle of each stroke, seen only through the stroke's shape. */
-export function Animated({ el, className }: { el: string; className?: string }) {
+ * wide line along the middle of each stroke, seen only through the stroke's shape. The card has it, and a question
+ * about a kanji (Quiz.tsx): what is asked is the kanji as it is written, the same shape on every device. */
+export function Animated({ el, className, wait }: { el: string; className?: string; wait?: boolean }) {
   const g = useDrawing(el)
   const ref = useRef<SVGSVGElement>(null)
   const [run, setRun] = useState(0)
@@ -49,6 +50,8 @@ export function Animated({ el, className }: { el: string; className?: string }) 
     })
     return () => anims.forEach(a => a.cancel())
   }, [g, run, el])
+  // wait: while the drawings are on their way the place is kept empty, so that no kanji is shown in a font first
+  if (g === undefined && wait) return <svg className={'drawn ' + (className ?? '')} aria-hidden />
   if (!g) return <span className={className}><Glyph el={el} /></span>
   return (
     <svg ref={ref} className={'drawn ' + (className ?? '')} viewBox={viewBox(g)} onClick={() => { track('replay', { el }); setRun(run + 1) }} role="img" aria-label={`${el}, drawn stroke by stroke; click to replay`}>

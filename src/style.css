@@ -461,6 +461,8 @@ main > .card, .learn > .card, .learn > .revealed { margin-block: auto; width: 10
 
 /* drawing: the hero kanji is drawn stroke by stroke (KanjiVG), stroke order as frames */
 svg.drawn { width: 220px; height: 220px; padding: 0; cursor: pointer; }
+/* in a question: the room the kanji had as text (160px/1.1), so nothing under it moves */
+.prompt svg.drawn { display: block; width: 176px; height: 176px; margin: 0 auto; }
 svg.drawn .ghost { fill: var(--faint); }
 svg.drawn .ink { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
 .frames { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }

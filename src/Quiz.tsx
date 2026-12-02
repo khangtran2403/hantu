@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { COMP, KANJI, hira } from './data'
 import { levelOf } from './levels'
-import { Glyph, fmtKun } from './Card'
+import { fmtKun } from './Card'
 import { hoverSay } from './speech'
 import { hovers } from './pointer'
+import { Animated } from './Strokes'
 
 /** null: not answered ("new to me" before it, or a part, which has no readings). */
 /** picked: the options chosen (each an answer kanji); options: what was offered, meaning then reading; ms: time to each answer. */
@@ -104,7 +105,7 @@ export function Quiz({ el, onDone, unknown = 'new to me' }: { el: string; onDone
   })
   return (
     <div className="quiz">
-      <div className="prompt"><Glyph el={el} /></div>
+      <div className="prompt"><Animated key={el} el={el} wait /></div>
       <p className="sub">{stage === 'meaning' ? 'What does it mean?' : 'How is it read?'}</p>
       {/* a new question, new buttons: one kept from the meaning question (the right answer is in both) would stay
           focused, and on a phone lit as if touched: the right reading, marked before any answer */}
