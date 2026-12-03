@@ -132,7 +132,14 @@ export function whole(aspect: number): View {
  * Before, such a step was in learning order and its arrows went straight to each tile: over all the own graphs 3454
  * times through a tile not theirs and 1487 crossings, against none and 74. */
 export function around(id: string, w = 1200, h = 800): View {
-  const { nodes, links, into, out, leaf } = graph()
+  const g = graph(), { nodes, links, leaf } = g
+  // a kanji nothing is built from (found by the search) has a graph too: itself, and to its left all it is built from.
+  // It is no node, so its arrows are its own, added here to those of the nodes
+  const mine = nodes.get(id), me: N = mine ?? { id, ends: [] }
+  const own: L[] = mine ? [] : (leaf.get(id) ?? []).map(p => ({ source: p.part, target: me, pos: p.pos, sound: p.sound }))
+  const into = own.length ? new Map(g.into).set(id, own) : g.into
+  const out = own.length ? new Map(g.out) : g.out
+  for (const l of own) out.set(l.source.id, [...(out.get(l.source.id) ?? []), l])
   const col = new Map<string, number>([[id, 0]])
   // columns by the longest chain to the node, so every arrow points right
   const reach = (n: string, next: Map<string, L[]>, end: 'source' | 'target', seen = new Set<string>()) => {
@@ -151,13 +158,14 @@ export function around(id: string, w = 1200, h = 800): View {
   before.forEach(n => dist(n, out, 'target', before, -1))
   after.forEach(n => dist(n, into, 'source', after, 1))
   const shown = links.filter(l => col.has(l.source.id) && col.has(l.target.id))
-  const inner = [...col.keys()].map(n => nodes.get(n)!)
-  const leaves: N[] = nodes.get(id)!.ends.map(e => ({ id: e, ends: [] }))
+  const inner = [...col.keys()].flatMap(n => nodes.get(n) ?? [])
+  const leaves: N[] = me.ends.map(e => ({ id: e, ends: [] }))
   for (const n of leaves) {
     const from = leaf.get(n.id)!.filter(p => col.has(p.part.id))
     col.set(n.id, 1 + Math.max(...from.map(p => col.get(p.part.id)!)))
     for (const p of from) shown.push({ source: p.part, target: n, pos: p.pos, sound: p.sound })
   }
+  if (!mine) { leaves.push(me); shown.push(...own) }
   const cols = new Map<number, string[]>()
   for (const [n, c] of col) cols.set(c, [...(cols.get(c) ?? []), n])
   const steps = [...cols.keys()].sort((a, b) => a - b)
@@ -312,7 +320,7 @@ const Scene = memo(function Scene({ view, store, hot, focus }: { view: View; sto
       {/* a node's own graph: the kanji it builds that are not nodes. They come with the arrows, once the nodes have arrived */}
       {leaves?.map(n => {
         const [x, y] = at.get(n.id)!
-        return <g key={n.id} data-c={n.id} className={'gn leaf ' + standing(store, n.id, 'm') + (n.id === hot || near.has(n.id) ? ' hot' : '')} transform={`translate(${x.toFixed(1)},${y.toFixed(1)})`}>{tile(store, n.id)}</g>
+        return <g key={n.id} data-c={n.id} className={'gn leaf ' + standing(store, n.id, 'm') + (KANJI[n.id] ? '' : ' part') + (n.id === hot || near.has(n.id) ? ' hot' : '') + (n.id === focus ? ' focus' : '')} transform={`translate(${x.toFixed(1)},${y.toFixed(1)})`}>{tile(store, n.id)}</g>
       })}
       {/* the whole graph: one count, of the node under the pointer, over its neighbours */}
       {over && over.ends.length > 0 && <g className="over" transform={`translate(${at.get(over.id)![0].toFixed(1)},${at.get(over.id)![1].toFixed(1)})`}>{count(over, true)}</g>}
@@ -439,11 +447,11 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
   // a click shows the node's own graph; a click on the node whose graph it is opens its card, as "its card" in the bar does
   const click = (id: string) => id === focus ? open(id) : see(id)
   // found by what is typed, as in the kanji tab (rank in Browse.tsx): the best answers first, the first few. One chosen
-  // is shown as one clicked in the graph is: a node's own graph, the card of a kanji nothing is built from
+  // is shown in the graph, never as a card: its own graph, which for a kanji nothing is built from is all it is built
+  // from (around). Its card is one click further, on its tile or on "its card" in the bar
   const [q, setQ] = useState('')
   const found = useMemo(() => q.trim() ? ORDER.map(el => [el, rank(el, q)] as const).filter(([, r]) => r > 0).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([el]) => el) : [], [q])
-  const isNode = useMemo(() => new Set(nodes.map(n => n.id)), [nodes])
-  const pick = (el: string) => { track('search', { q: q.trim().slice(0, 40), el, in: 'graph' }); setQ(''); isNode.has(el) ? see(el) : open(el) }
+  const pick = (el: string) => { track('search', { q: q.trim().slice(0, 40), el, in: 'graph' }); setQ(''); see(el) }
   const hot = tip?.node?.id ?? tip?.ends?.id ?? tip?.leaf ?? null
   // what the pointer rests on for half a second or more, logged as a card's tooltip is
   useEffect(() => {

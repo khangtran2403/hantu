@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { around, whole } from './Graph'
+import { KANJI } from './data'
+import { treeOf } from './Card'
 
 // The graph's one rule: an arrow goes from a part to what it builds, and it points right. In a window of any shape,
 // and in every node's own graph, with no exception.
@@ -50,6 +52,21 @@ describe('graph', () => {
         for (const [id, x, y] of tiles) if (id !== l.source.id && id !== l.target.id && x > xs[0] - HALF && x < xs[1] + HALF)
           expect(pts.some(p => Math.abs(p[0] - x) < HALF && Math.abs(p[1] - y) < HALF), say + ' runs through ' + id).toBe(false)
       })
+    }
+  })
+  it('a kanji nothing is built from has a graph of its own: itself with all it is built from, every arrow pointing right', () => {
+    const isNode = new Set(whole(1).nodes.map(n => n.id))
+    const ends = Object.keys(KANJI).filter(c => !isNode.has(c))
+    expect(ends.length).toBeGreaterThan(1000)
+    for (const c of ends) {
+      const v = around(c, 761, 723), all = [...v.nodes, ...v.leaves!]
+      expect(v.leaves!.map(l => l.id), `the graph of ${c}`).toEqual([c])
+      expect(v.at.get(c), `the graph of ${c}`).toEqual([0, 0])
+      expect(left(v), `the graph of ${c}`).toEqual([])
+      // every direct part of it that is a node has an arrow to it, and nothing stands to its right
+      expect(v.links.filter(l => l.target.id === c).length, `the graph of ${c}`).toBe(new Set((treeOf(c)?.kids ?? []).map(k => k.el).filter(e => isNode.has(e) && e !== c)).size)
+      expect(all.every(a => v.at.get(a.id)![0] <= 0), `the graph of ${c}`).toBe(true)
+      expect(new Set(all.map(a => v.at.get(a.id)!.join())).size, `the graph of ${c}`).toBe(all.length)
     }
   })
   it('a node\'s own graph has the kanji it builds that nothing is built from, each in a place of its own', () => {
