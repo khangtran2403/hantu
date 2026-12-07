@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useLocale } from './studyLanguage'
 import { COMP, KANJI, type Word } from './data'
 import type { Store } from './srs'
 import { standing } from './levels'
@@ -11,14 +12,14 @@ type Furigana = 'new' | 'all' | 'off'
 
 /** A word of the list as a kanji's card has it (furigana kanji by kanji, what each kanji means in it); one on no card
  * with its reading over the kanji before its last kana. */
-function asWord([w, r, g]: Entry): Word {
+function asWord([w, r, g, vi]: Entry): Word {
   for (const c of w) {
     const hit = KANJI[c]?.words.find(x => x.w === w && x.r === r)
     if (hit) return hit
   }
   const tail = w.match(/[ぁ-ゖ]+$/)?.[0] ?? ''
   const cut = !!tail && r.endsWith(tail) && r.length > tail.length
-  return { w, r, g, reading: '', f: 0, furigana: cut ? [[w.slice(0, -tail.length), r.slice(0, -tail.length)], [tail, '']] : [[w, r]] }
+  return { w, r, g, vi, reading: '', f: 0, furigana: cut ? [[w.slice(0, -tail.length), r.slice(0, -tail.length)], [tail, '']] : [[w, r]] }
 }
 
 /** Each character apart, so that a click says which kanji it was on. */
@@ -37,6 +38,7 @@ function Ruby({ t }: { t: Token }) {
 /** A text to read. A word under the mouse shows what it is there: the word, its meaning, its reading. A kanji clicked
  * opens its card, as a kanji does anywhere, with the word it was in on top. */
 export function Reader({ store, open }: { store: Store; open: (el: string, word?: Word) => void }) {
+  const { t } = useLocale()
   const [text, setText] = useState(SAMPLE)
   const [editing, setEditing] = useState(false)
   const [words, setWords] = useState<Entry[] | null>(null)
@@ -51,6 +53,7 @@ export function Reader({ store, open }: { store: Store; open: (el: string, word?
   const read = (c: string) => !!store.cards[c] || (!!KANJI[c] && standing(store, c) === 'assumed')
   const known = han.filter(read).length
   const assumed = han.filter(c => !store.cards[c] && read(c)).length
+  const percent = han.length ? Math.round(100 * known / han.length) : 0
   const unknown = [...new Set(han)].filter(c => !read(c) && KANJI[c])
   const showFuri = (t: Token) => furi === 'all' || (furi === 'new' && [...t.text].some(c => isHan(c) && c !== '々' && !read(c)))
   const has = (c: string) => !!KANJI[c] || !!COMP[c]
@@ -63,26 +66,26 @@ export function Reader({ store, open }: { store: Store; open: (el: string, word?
 
   return (
     <div className="reader">
-      {editing && <textarea autoFocus value={text} onChange={e => setText(e.target.value)} onBlur={() => setEditing(false)} rows={5} placeholder="Paste Japanese text" />}
+      {editing && <textarea autoFocus value={text} onChange={e => setText(e.target.value)} onBlur={() => setEditing(false)} rows={5} lang="ja" placeholder={t("Paste Japanese text", "Dán văn bản tiếng Nhật")} />}
       <div className="bar-line sub small">
-        <span>You know {known} of {han.length} kanji here ({han.length ? Math.round(100 * known / han.length) : 0}%){assumed > 0 && `, ${assumed} of them assumed from your level`}.</span>
+        <span>{t(`You know ${known} of ${han.length} kanji here (${percent}%)`, `Bạn biết ${known}/${han.length} kanji trong đoạn này (${percent}%)`)}{assumed > 0 && t(`, ${assumed} of them assumed from your level`, `, trong đó ${assumed} chữ được tính theo trình độ của bạn`)}.</span>
         <span className="opts">
-          <label>furigana <select value={furi} onChange={e => setFuri(e.target.value as Furigana)}>
-            {(['new', 'all', 'off'] as Furigana[]).map(f => <option key={f} value={f}>{f === 'new' ? 'for new kanji' : f === 'all' ? 'for all' : 'off'}</option>)}
+          <label>{t('furigana', 'Phiên âm furigana')} <select value={furi} onChange={e => setFuri(e.target.value as Furigana)}>
+            {(['new', 'all', 'off'] as Furigana[]).map(f => <option key={f} value={f}>{f === 'new' ? t('for new kanji', 'Chỉ chữ mới') : f === 'all' ? t('for all', 'Tất cả') : t('off', 'Tắt')}</option>)}
           </select></label>
-          {!editing && <button className="inline" onClick={() => setEditing(true)}>edit text</button>}
+          {!editing && <button className="inline" onClick={() => setEditing(true)}>{t('edit text', 'Sửa văn bản')}</button>}
         </span>
       </div>
-      <div className="text">
+      <div className="text" lang="ja">
         {tokens.map((t, i) => !isHan(t.text[0]) ? <span key={i}>{t.text}</span> : (
           <button key={i} className={'tok' + ([...t.text].some(c => isHan(c) && c !== '々' && !read(c)) ? ' new' : '')} onClick={e => look(t, e.target as Element)}>
-            {t.entry ? <WordTip w={{ w: t.entry[0], r: t.entry[1], g: t.entry[2] }}>{showFuri(t) ? <Ruby t={t} /> : <Chars text={t.text} />}</WordTip>
+            {t.entry ? <WordTip w={{ w: t.entry[0], r: t.entry[1], g: t.entry[2], vi: t.entry[3] }}>{showFuri(t) ? <Ruby t={t} /> : <Chars text={t.text} />}</WordTip>
               : [...t.text].map((c, i) => <KanjiTip key={i} c={c} reading={mainReadings(c)} />)}
           </button>
         ))}
       </div>
       {unknown.length > 0 && (
-        <p className="sub small">New to you here: {unknown.map(c => <button key={c} className="inline" onClick={() => open(c)}>{c}</button>)}</p>
+        <p className="sub small">{t('New to you here:', 'Kanji mới trong đoạn này:')} {unknown.map(c => <button key={c} className="inline" onClick={() => open(c)}>{c}</button>)}</p>
       )}
     </div>
   )

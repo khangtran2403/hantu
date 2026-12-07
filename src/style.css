@@ -62,8 +62,17 @@ header { display: flex; align-items: baseline; gap: 24px; padding: 16px 0 12px; 
 nav { display: flex; gap: 20px; }
 nav button, .gear { color: var(--muted); font-size: 14px; }
 nav button.on, .gear.on { color: var(--ink); }
+nav button[aria-current=page] { text-decoration: underline; text-underline-offset: 4px; }
 /* settings and source code at the bar's right end, whatever else is shown or hidden */
 .end { margin-left: auto; align-self: center; display: flex; align-items: center; gap: 18px; }
+.study-language { display: flex; gap: 2px; min-inline-size: 0; margin: 0; padding: 2px; border: 1px solid var(--faint); border-radius: 999px; }
+.study-language legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.study-language label { position: relative; }
+.study-language input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.study-language span { display: grid; place-items: center; min-width: 30px; min-height: 26px; border-radius: 999px; font-size: 12px; }
+.study-language input:checked + span { background: var(--glow); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.study-language input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (max-width: 520px) { header { flex-wrap: wrap; row-gap: 8px; } }
 .gear { display: flex; }
 .source { gap: 6px; align-items: center; font-size: 13px; text-decoration: none; }
 @media (hover: hover) { a.gear:hover { color: var(--ink); } }
@@ -439,6 +448,8 @@ main > .card, .learn > .card, .learn > .revealed { margin-block: auto; width: 10
 .ktip .kk { color: var(--muted); margin-left: 6px; }
 .ktip .kk::before { content: '('; } .ktip .kk::after { content: ')'; }
 .ktip .kr { font: 12px var(--jp); color: var(--muted); }
+.han-viet { font: 13px/1.5 system-ui, sans-serif; color: var(--ink); }
+.han-viet span:first-child { color: var(--muted); }
 .ktip.word .km { white-space: normal; text-align: center; max-width: 260px; }  /* a word's meaning can be a line or two */
 @media (hover: hover) { .kt:hover { color: var(--accent); } }
 .start { max-width: 420px; margin: 12vh auto 0; display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
@@ -449,6 +460,7 @@ main > .card, .learn > .card, .learn > .revealed { margin-block: auto; width: 10
 .start .lists > div::before { font-size: 13px; color: var(--muted); }
 .start .lists > div:first-child::before { content: 'JLPT'; }
 .start .lists > div:last-child::before { content: 'kanji kentei'; }
+:lang(vi) .start .lists > div:last-child::before { content: 'Kỳ thi Kanji Kentei'; }
 .start .n { color: var(--muted); font-size: 13px; margin-left: 8px; }
 /* unseen kanji by difficulty: ink as dark as the chance it was known before */
 .cell[style*="--p"] { color: color-mix(in srgb, var(--ink) calc(var(--p) * 100%), var(--faint)); }
@@ -674,7 +686,9 @@ main:has(> .graph-wrap) { max-width: none; }
    tightens; on a phone how the whole graph is ordered takes a line of its own, the legend the next */
 @media (max-width: 760px) { .graph-wrap { margin: 0 -16px; } .graph-bar { padding: 0 16px 6px; gap: 8px; } .graph-bar .go .long { display: none; } }
 @media (max-width: 560px) {
+  .graph-bar .slot, .graph-bar .slot:has(.how) { flex-basis: 100%; }
   .graph-bar .slot { gap: 8px; }
+  .graph-bar .how { flex-wrap: wrap; gap: 2px 12px; white-space: normal; }
   .tile-key { font-size: 12px; gap: 3px 9px; }
   .tile-key > * { gap: 3px; }
 }

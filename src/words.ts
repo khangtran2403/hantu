@@ -83,3 +83,13 @@ export function meant(typed: string, ...of: string[]): boolean {
   const each = typed.split(/[;,/]/).map(plain).filter(Boolean)
   return is(plain(typed)) || (each.length > 1 && each.every(is))
 }
+
+/** Keep Vietnamese tone marks and đ when comparing an answer, including input from a combining-key IME. */
+export function meantVietnamese(typed: string, gloss: string): boolean {
+  const plainVi = (s: string) => s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+  const alternatives = gloss.split(';').flatMap(sense => [
+    sense, sense.replace(/\([^)]*\)/g, ''), ...sense.replace(/\([^)]*\)/g, '').split(','),
+  ])
+  const answer = plainVi(typed)
+  return !!answer && alternatives.some(s => plainVi(s) === answer)
+}

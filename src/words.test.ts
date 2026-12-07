@@ -2,7 +2,8 @@ import { expect, it } from 'vitest'
 import { KANJI } from './data'
 import { standing, startAt } from './levels'
 import { answer, knewIt, learn, type Store } from './srs'
-import { accepted, ask, entries, glosses, meant, readAs, reviewWord } from './words'
+import { accepted, ask, entries, glosses, meant, meantVietnamese, readAs, reviewWord } from './words'
+import { wordMeaning } from './studyLanguage'
 
 const blank: Store = { cards: {}, log: [] }
 
@@ -68,6 +69,20 @@ it('takes either reading of a word that has two, and asks the meaning of the one
   expect(readAs('kouyou', both)?.r).toBe('こうよう')
   expect(readAs('kōyō', both)?.r).toBe('こうよう')
   expect(readAs('koyo', both)).toBeUndefined()
+})
+
+it('uses the Vietnamese meaning for the typed reading and keeps its tone marks', () => {
+  const word = KANJI['葉'].words.find(w => w.w === '紅葉')!
+  const both = entries('葉', word)
+  const momiji = readAs('momiji', both)!
+  const kouyou = readAs('kouyou', both)!
+  expect(wordMeaning(momiji, 'vi').lang).toBe('vi')
+  expect(meantVietnamese('cây phong'.normalize('NFD'), wordMeaning(momiji, 'vi').text)).toBe(true)
+  expect(meantVietnamese('cây phong', wordMeaning(kouyou, 'vi').text)).toBe(false)
+  expect(meantVietnamese('cay phong', wordMeaning(momiji, 'vi').text)).toBe(false)
+  expect(meantVietnamese('đêm qua', 'tối qua, đêm qua')).toBe(true)
+  expect(wordMeaning(momiji, 'en')).toEqual({ text: momiji.g, lang: 'en' })
+  expect(wordMeaning({ g: 'unlisted test gloss' }, 'vi')).toEqual({ text: 'unlisted test gloss', lang: 'en' })
 })
 
 it('has a word to review nearly every kanji by, for someone who knows them all', () => {

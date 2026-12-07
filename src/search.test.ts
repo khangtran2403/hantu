@@ -23,6 +23,14 @@ it('finds a kanji by meaning: the card\'s own, the dictionary\'s, a phrase; a fu
   expect(find('xyzzy')).toEqual([])
 })
 
+it('finds localized meanings and Hán Việt readings in Vietnamese mode', () => {
+  expect(rank('日', 'mặt trời', 'vi')).toBe(5)
+  expect(rank('日', 'nhật', 'vi')).toBe(5)
+  expect(rank('明', 'minh', 'vi')).toBe(5)
+  expect(rank('明', 'めい', 'vi')).toBe(4)
+  expect(rank('日', 'mặt trời')).toBe(0)
+})
+
 it('finds a kanji by reading, in kana or romaji, whole readings before longer ones', () => {
   for (const q of ['めい', 'メイ', 'mei']) expect(find(q), q).toEqual(expect.arrayContaining(['名', '明', '命']))
   expect(find('めい').every(c => KANJI[c].on.includes('メイ') || KANJI[c].kun.some(r => r.replace(/[.-]/g, '').startsWith('めい')))).toBe(true)

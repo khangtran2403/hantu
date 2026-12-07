@@ -1,5 +1,5 @@
 /** A text cut into the words of the word list, for the reader. */
-export type Entry = [string, string, string]  // word, reading, gloss
+export type Entry = [word: string, reading: string, gloss: string, vietnamese?: string]
 export type Token = { text: string; entry?: Entry }
 
 export const isHan = (c: string) => /\p{Script=Han}/u.test(c) || c === '々'

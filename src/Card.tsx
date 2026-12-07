@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { COMP, KANJI, RANK, extraStrokes, gloss, hira, isKanji, kata, lookalikes, romaji, soundFamily, type Tree, type Word } from './data'
+import { localize, useLocale, useStudyLanguage, wordMeaning, type StudyLanguage } from './studyLanguage'
 import type { Store } from './srs'
 import { marks, standing } from './levels'
 import { track } from './track'
@@ -28,12 +29,13 @@ export function treeOf(el: string): Tree | undefined {
 const shownKids = (t: Tree) => t.kids.filter(k => !STROKES.has(k.el))
 
 function Node({ n, store, open, sound, label }: { n: Tree; store: Store; open: Open; sound?: boolean; label?: boolean }) {
+  const { t, study } = useLocale()
   const on = sound && label ? KANJI[n.el]?.on[0] ?? COMP[n.el]?.on?.[0] : undefined
   return (
     <button className={'node ' + marks(store, n.el) + (sound ? ' sound' : '')} onClick={() => open(n.el)}>
-      <span className="ch"><Glyph el={n.el} /></span>
-      <span className="g">{gloss(n.el)}</span>
-      {on && <span className="on">sound {on}</span>}
+      <span className="ch" lang="ja"><Glyph el={n.el} /></span>
+      <span className="g">{study(gloss(n.el))}</span>
+      {on && <span className="on">{t(`sound ${on}`, `gợi cách đọc ${on}`)}</span>}
     </button>
   )
 }
@@ -51,6 +53,7 @@ function Branch({ n, store, open, sound, label }: { n: Tree; store: Store; open:
 
 /** The kanji as a sum of its parts, each part with its own parts hanging below: 照 = 昭 + 灬, 昭 = 日 + 召, ... */
 export function Parts({ t, store, open }: { t: Tree; store: Store; open: Open }) {
+  const { t: text } = useLocale()
   const kids = shownKids(t)
   if (!kids.length) return null
   const extra = extraStrokes(t) + t.kids.filter(k => STROKES.has(k.el)).reduce((a, k) => a + k.strokes, 0)
@@ -67,16 +70,17 @@ export function Parts({ t, store, open }: { t: Tree; store: Store; open: Open })
           <div className="tree"><ul><Branch n={k} store={store} open={open} sound={sound} label={label} /></ul></div>
         </div>
       ))}
-      {extra > 0 && <div className="part-col"><span className="op">+</span><span className="extra">{extra} stroke{extra > 1 ? 's' : ''}</span></div>}
+      {extra > 0 && <div className="part-col"><span className="op">+</span><span className="extra">{text(`${extra} stroke${extra > 1 ? 's' : ''}`, `${extra} nét`)}</span></div>}
     </div>
   )
 }
 
 /** The story as plain text; one made up to remember the shape (not its history) says so. */
 export function Story({ el }: { el: string; t?: Tree }) {
+  const { t, study } = useLocale()
   const entry = KANJI[el] ?? COMP[el]
   if (!entry?.story) return null
-  return <p className="story">{entry.story}{entry.kind !== 'origin' && <span className="kind"> mnemonic</span>}</p>
+  return <p className="story">{study(entry.story)}{entry.kind !== 'origin' && <span className="kind"> {t('mnemonic', 'mẹo ghi nhớ')}</span>}</p>
 }
 
 const bare = (r: string) => r.replace(/^-|-$/g, '')
@@ -89,6 +93,7 @@ export const fmtKun = (r: string) => {
  * The reading of the kanji on its own is red. Click or tap one to hear it; a mouse resting on it also says it and
  * shows the words that use it. Under a mouse, or tapped, it has the app's tooltip, which says the share in words. */
 export function Readings({ ch, hover, setHover, className }: { ch: string; hover?: string | null; setHover?: (r: string | null) => void; className?: string }) {
+  const { language } = useLocale()
   const k = KANJI[ch]
   // its romaji shows under a reading while a mouse is on it; after a tap, for a few seconds (which tap: to show it anew)
   const [said, setSaid] = useState<[string, number] | null>(null)
@@ -98,8 +103,8 @@ export function Readings({ ch, hover, setHover, className }: { ch: string; hover
     <div className={'readings' + (className ? ' ' + className : '')}>
       {k.readings.map(({ r, share }) => (
         <button key={r} className={'rd' + (k.written && share < 0.05 ? ' rare' : '') + (r === k.alone?.reading ? ' alone' : '') + (hover && hover !== r ? ' dim' : '')}
-          onClick={e => { speak(say(r)); if (tapped()) { setSaid([r, Date.now()]); showReading(e, ch, r, true) } }} onPointerEnter={e => { if (hovers(e)) { setHover?.(r); hoverSay(say(r)); showReading(e, ch, r, false) } }} onPointerLeave={e => { if (hovers(e)) { setHover?.(null); hoverSay(null); hideTip() } }}>
-          <span className="kana">{isOn(r) ? r : fmtKun(r)}<span className={'romaji' + (said?.[0] === r ? ' said' : '')} key={said?.[0] === r ? said[1] : 0}>{isOn(r) ? hira(r) : kata(bare(r).replace('.', ''))} {romaji(r)}</span></span>{k.written && share >= 0.01 && <span className="pct">{Math.round(share * 100)}%</span>}
+          onClick={e => { speak(say(r)); if (tapped()) { setSaid([r, Date.now()]); showReading(e, ch, r, true, language) } }} onPointerEnter={e => { if (hovers(e)) { setHover?.(r); hoverSay(say(r)); showReading(e, ch, r, false, language) } }} onPointerLeave={e => { if (hovers(e)) { setHover?.(null); hoverSay(null); hideTip() } }}>
+          <span className="kana" lang="ja">{isOn(r) ? r : fmtKun(r)}<span className={'romaji' + (said?.[0] === r ? ' said' : '')} key={said?.[0] === r ? said[1] : 0}>{isOn(r) ? hira(r) : kata(bare(r).replace('.', ''))} {romaji(r)}</span></span>{k.written && share >= 0.01 && <span className="pct">{Math.round(share * 100)}%</span>}
         </button>
       ))}
     </div>
@@ -108,6 +113,7 @@ export function Readings({ ch, hover, setHover, className }: { ch: string; hover
 
 /** The sound hint, shown only where it holds for this kanji. */
 export function Family({ ch, store, open }: { ch: string; store: Store; open: Open }) {
+  const { t } = useLocale()
   const f = soundFamily(ch)
   if (!f) return null
   const n = f.hits.length + f.misses.length
@@ -117,7 +123,7 @@ export function Family({ ch, store, open }: { ch: string; store: Store; open: Op
   const forms = [...new Set(f.hits.map(c => KANJI[c]?.readings.map(x => x.r).find(r => /^[ァ-ヶー]+$/.test(r) && unvoice(r) === unvoice(f.reading))).filter(Boolean))]
   return (
     <div className="family">
-      <p><button className="inline" onClick={() => open(f.phonetic)}>{f.phonetic}</button> {holds ? 'sounds' : 'usually sounds'} <b>{forms.length ? forms.join(' or ') : kata(f.reading)}</b> in {f.hits.length} of {n} kanji{holds ? '' : <>, <span className="not">but not in {ch}</span></>}</p>
+      <p><button className="inline" onClick={() => open(f.phonetic)}>{f.phonetic}</button> {holds ? t('sounds', 'gợi cách đọc') : t('usually sounds', 'thường gợi cách đọc')} <b>{forms.length ? forms.join(t(' or ', ' hoặc ')) : kata(f.reading)}</b> {t(`in ${f.hits.length} of ${n} kanji`, `trong ${f.hits.length} trên ${n} chữ kanji`)}{!holds && <>, <span className="not">{t(`but not in ${ch}`, `riêng ${ch} đọc khác`)}</span></>}</p>
       <div className="chips">
         {f.hits.map(c => <button key={c} className={'chip ' + marks(store, c) + (c === ch ? ' here' : '')} onClick={() => open(c)}><KanjiTip c={c} reading={KANJI[c]?.on.join('、')} /></button>)}
         {f.misses.map(c => <button key={c} className={'chip miss ' + marks(store, c) + (c === ch ? ' here' : '')} onClick={() => open(c)}><KanjiTip c={c} reading={KANJI[c]?.on.join('、')} /></button>)}
@@ -131,7 +137,7 @@ export function Family({ ch, store, open }: { ch: string; store: Store; open: Op
  * when it is not c's own keyword (々 has none: the kanji it repeats). */
 /** face: the font family c is set in, larger, when the tooltip is about a typeface (Faces.tsx): sense says what kind, reading its name. */
 /** text: words alone, with no character over them (a figure explained: sense says it); c is then its name in the log. */
-type Tip = { c: string; reading?: string; sense?: string; word?: boolean; general?: string; face?: string; text?: boolean; at: Element; x: number; y: number; below: number; tap: boolean }
+type Tip = { c: string; reading?: string; sense?: string; lang?: StudyLanguage; kanji?: string; word?: boolean; general?: string; face?: string; text?: boolean; at: Element; x: number; y: number; below: number; tap: boolean }
 let setShown: (t: Tip | null) => void = () => {}
 let shown: { c: string; since: number; tap: boolean } | null = null
 export const showTip = (t: Tip) => { hideTip(); shown = { c: t.c, since: Date.now(), tap: t.tap }; setShown(t) }
@@ -154,19 +160,28 @@ export function explain(e: React.SyntheticEvent<Element>, name: string, words: s
 /** A reading's tooltip, on its kanji's card: the reading, its romaji under it, and last, in grey, which kind it is (on,
  * from Chinese, written in katakana; kun, the Japanese word) and how much of the kanji in text is read so: the figure
  * beside the reading, which counts each of the card's words as often as it is used. */
-export function showReading(e: React.SyntheticEvent<Element>, ch: string, r: string, tap: boolean) {
+function showReading(e: React.SyntheticEvent<Element>, ch: string, r: string, tap: boolean, language: StudyLanguage) {
+  const { t } = localize(language)
   const k = KANJI[ch], share = k.readings.find(x => x.r === r)?.share ?? 0
   const box = e.currentTarget.getBoundingClientRect()
-  const kind = /^[ァ-ヶー]+$/.test(r) ? 'on reading' : 'kun reading'
-  const how = kind + (!k.written ? '' : share >= 0.01 ? `, ${Math.round(share * 100)}% of ${ch} in text` : ', rare')
+  const kind = /^[ァ-ヶー]+$/.test(r) ? t('on reading', 'Âm on') : t('kun reading', 'Âm kun')
+  const how = kind + (!k.written ? '' : share >= 0.01 ? t(`, ${Math.round(share * 100)}% of ${ch} in text`, `, ${Math.round(share * 100)}% số lần ${ch} xuất hiện`) : t(', rare', ', ít gặp'))
   showTip({ c: bare(r).replace('.', ''), sense: romaji(r), reading: how, word: true, at: e.currentTarget, x: box.left + box.width / 2, y: box.top, below: box.bottom, tap })
 }
 
 /** Its main readings as plain text, for a tooltip: ジン、ニン or き、こ. */
 export const mainReadings = (c: string) => KANJI[c]?.readings.slice(0, 2).map(({ r }) => bare(r).replace('.', '')).join('、')
 
+function HanViet({ el }: { el: string }) {
+  const language = useStudyLanguage()
+  const readings = KANJI[el]?.sinoVietnamese ?? COMP[el]?.sinoVietnamese
+  if (language !== 'vi' || !readings?.length) return null
+  return <div className="han-viet" lang="vi"><span>Âm Hán Việt</span> <span>{readings.join(', ')}</span></div>
+}
+
 /** One floating tooltip for the whole app, placed above the kanji a mouse is over, or the one last tapped. */
 export function TipLayer() {
+  const { study } = useLocale()
   const [tip, setTip] = useState<Tip | null>(null)
   useEffect(() => { setShown = setTip; return () => { setShown = () => {} } }, [])
   useEffect(() => {
@@ -195,12 +210,13 @@ export function TipLayer() {
     el.style.transform = under ? 'translate(-50%, 8px)' : ''
   }, [tip])
   if (!tip) return null
-  const general = tip.general ?? gloss(tip.c)
+  const general = tip.general ?? study(gloss(tip.c))
   return (
     <div className={'ktip' + (tip.word ? ' word' : '') + (tip.face ? ' face' : '')} role="tooltip" ref={box} style={{ left: tip.x, top: tip.y }}>
-      {!tip.text && <b style={tip.face ? { fontFamily: tip.face } : undefined}>{tip.word ? tip.c : <Glyph el={tip.c} />}</b>}
-      <span className="km">{tip.sense ?? (tip.word ? '' : general)}{!tip.word && !tip.face && tip.sense && tip.sense !== general && <span className="kk">{general}</span>}</span>
+      {!tip.text && <b style={tip.face ? { fontFamily: tip.face } : undefined}>{tip.word ? <span lang="ja">{tip.c}</span> : <Glyph el={tip.c} />}</b>}
+      <span className="km" lang={tip.lang}>{tip.sense ?? (tip.word ? '' : general)}{!tip.word && !tip.face && tip.sense && tip.sense !== general && <span className="kk">{general}</span>}</span>
       {tip.reading && <span className="kr">{tip.reading}</span>}
+      {tip.kanji && <HanViet el={tip.kanji} />}
     </div>
   )
 }
@@ -210,21 +226,23 @@ export function TipLayer() {
  * Opening a card takes it down (App's open). of: for 々, the kanji it repeats (方 in 方々), ofSense: what that one
  * means in the word: no kanji itself, 々 shows them in the brackets. */
 export function KanjiTip({ c, reading, sense, className, of, ofSense }: { c: string; reading?: string; sense?: string; className?: string; of?: string; ofSense?: string }) {
+  const { t, study } = useLocale()
   const repeats = c === '々' && of && KANJI[of] ? of : undefined
   if (!KANJI[c] && !COMP[c] && !repeats) return <span className={className}>{c}</span>
   const show = (e: React.SyntheticEvent<HTMLSpanElement>, tap: boolean) => {
     const r = e.currentTarget.getBoundingClientRect()
-    showTip({ c, reading, sense: repeats ? sense ?? 'repeat' : sense, general: repeats && `${repeats} ${ofSense ?? gloss(repeats)}`, at: e.currentTarget, x: r.left + r.width / 2, y: r.top, below: r.bottom, tap })
+    showTip({ c, reading, kanji: repeats ?? c, sense: sense ? study(sense) : repeats ? t('repeat', 'lặp lại') : undefined, general: repeats && `${repeats} ${study(ofSense ?? gloss(repeats))}`, at: e.currentTarget, x: r.left + r.width / 2, y: r.top, below: r.bottom, tap })
   }
   return <span className={'kt' + (className ? ' ' + className : '')} onPointerEnter={e => { if (hovers(e)) show(e, false) }} onPointerLeave={e => { if (hovers(e)) hideTip() }} onClick={e => { if (tapped()) show(e, true) }}><Glyph el={c} /></span>
 }
 
 /** A word in a text, with the tooltip a kanji has, about the word as it stands there: the word, what it means, how it
  * is read. Shown and taken down as a kanji's is. */
-export function WordTip({ w, children }: { w: { w: string; r: string; g: string }; children: React.ReactNode }) {
+export function WordTip({ w, children }: { w: Pick<Word, 'w' | 'r' | 'g' | 'vi'>; children: React.ReactNode }) {
+  const meaning = wordMeaning(w, useStudyLanguage())
   const show = (e: React.SyntheticEvent<HTMLSpanElement>, tap: boolean) => {
     const r = e.currentTarget.getBoundingClientRect()
-    showTip({ c: w.w, reading: w.r, sense: w.g, word: true, at: e.currentTarget, x: r.left + r.width / 2, y: r.top, below: r.bottom, tap })
+    showTip({ c: w.w, reading: w.r, sense: meaning.text, lang: meaning.lang, word: true, at: e.currentTarget, x: r.left + r.width / 2, y: r.top, below: r.bottom, tap })
   }
   return <span className="kt" onPointerEnter={e => { if (hovers(e)) show(e, false) }} onPointerLeave={e => { if (hovers(e)) hideTip() }} onClick={e => { if (tapped()) show(e, true) }}>{children}</span>
 }
@@ -233,6 +251,8 @@ export function WordTip({ w, children }: { w: { w: string; r: string; g: string 
  * it, and opens its card when clicked (open; but for skip, the kanji whose card this already is); a click anywhere
  * else on the word says it. */
 export function WordRow({ w, ch, dim, open, skip }: { w: Word; ch: string; dim?: boolean; open?: Open; skip?: string }) {
+  const { language, t, study } = useLocale()
+  const meaning = wordMeaning(w, language)
   const [seen, setSeen] = useState(false)  // clicked or tapped: its reading stays on show where readings are hidden (settings)
   let n = 0  // which kanji of the word, for its sense here
   let before = '', meant: string | undefined  // the kanji last set and what it means here, for a 々 after it
@@ -258,7 +278,7 @@ export function WordRow({ w, ch, dim, open, skip }: { w: Word; ch: string; dim?:
   })()
   return (
     <li className={dim ? 'dim' : ''}>
-      <button className={'w' + (seen ? ' seen' : '')} onClick={() => { speak(w.r); setSeen(true) }}onPointerEnter={e => { if (hovers(e)) hoverSay(w.r) }} onPointerLeave={e => { if (hovers(e)) hoverSay(null) }}>
+      <button lang="ja" className={'w' + (seen ? ' seen' : '')} onClick={() => { speak(w.r); setSeen(true) }}onPointerEnter={e => { if (hovers(e)) hoverSay(w.r) }} onPointerLeave={e => { if (hovers(e)) hoverSay(null) }}>
         {w.furigana.map(([part, r], i) => r
           ? <ruby key={i} className={part === ch ? 'me' : ''}>{[...part].map((c, j) => {
             // 々 stands for the kanji before it: its tooltip names that kanji, its click opens that kanji's card
@@ -270,13 +290,14 @@ export function WordRow({ w, ch, dim, open, skip }: { w: Word; ch: string; dim?:
           })}<rt>{r}</rt></ruby>
           : <span key={i}>{part}</span>)}
       </button>
-      <span className="wg">{w.g}{lit && <span className="lit">{lit}</span>}{w.special && <span className="lit">(read as a whole)</span>}</span>
+      <span className="wg"><span lang={meaning.lang}>{meaning.text}</span>{lit && <span className="lit">{lit.split('-').map(study).join('-')}</span>}{w.special && <span className="lit">{t('(read as a whole)', '(cách đọc riêng của cả từ)')}</span>}</span>
     </li>
   )
 }
 
 /** Kanji that differ from this one in a single part: the pairs worth telling apart. */
 export function Lookalikes({ ch, store, open }: { ch: string; store: Store; open: Open }) {
+  const { t, study } = useLocale()
   const list = lookalikes(ch).slice(0, 8)
   if (!list.length) return null
   return (
@@ -284,8 +305,8 @@ export function Lookalikes({ ch, store, open }: { ch: string; store: Store; open
       {list.map(l => (
         <button key={l.ch} className={'alike-item ' + marks(store, l.ch)} onClick={() => open(l.ch)}>
           <span className="ch">{l.ch}</span>
-          <span className="g">{gloss(l.ch)}</span>
-          <span className="swap"><Glyph el={l.theirs} /> not <Glyph el={l.mine} /></span>
+          <span className="g">{study(gloss(l.ch))}</span>
+          <span className="swap"><Glyph el={l.theirs} /> {t('not', 'thay cho')} <Glyph el={l.mine} /></span>
         </button>
       ))}
     </div>
@@ -329,6 +350,7 @@ function Popularity({ ch }: { ch: string }) {
 /** The learner's own mnemonic for the card, under the app's: a field that reads as text, typed into where it stands and
  * saved as typed (notes.ts). Its keys are its own: Enter ends the typing and is not "next", a digit no answer. */
 function Note({ el }: { el: string }) {
+  const { t } = useLocale()
   const [text, setText] = useState(() => notes()[el] ?? '')
   const ref = useRef<HTMLTextAreaElement>(null)
   // logged when the field is left changed: how long the note is and was, never what it says
@@ -338,9 +360,9 @@ function Note({ el }: { el: string }) {
     if (text.trim() !== was.current.trim()) track('note', { el, len: b, was: a, notes: Object.keys(notes()).length })
   }
   // as tall as what is in it
-  useLayoutEffect(() => { const t = ref.current!; t.style.height = '0'; t.style.height = t.scrollHeight + 'px' }, [text])
+  useLayoutEffect(() => { const field = ref.current!; field.style.height = '0'; field.style.height = field.scrollHeight + 'px' }, [text, t])
   return (
-    <textarea ref={ref} className="note" rows={1} value={text} placeholder="write your own mnemonic" aria-label="write your own mnemonic"
+    <textarea ref={ref} className="note" rows={1} value={text} placeholder={t('write your own mnemonic', 'Ghi lại mẹo của bạn')} aria-label={t('Write your own mnemonic', 'Ghi lại mẹo của bạn')}
       onChange={e => { setText(e.target.value); setNote(el, e.target.value) }}
       onFocus={() => { was.current = text }} onBlur={left}
       onKeyDown={e => { e.stopPropagation(); if ((e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() } }} />
@@ -359,6 +381,7 @@ const knows = (store: Store, c: string) => ['known', 'assumed'].includes(standin
  * word: the word of this one kanji it is shown for (見える clicked in the reader), on top, unless the word is the
  * kanji alone: then the card says it all. */
 export function Card({ el, store, open, autoSpeak = false, got, word }: { el: string; store: Store; open: Open; autoSpeak?: boolean; got?: Got; word?: Word }) {
+  const { t: text, study, language } = useLocale()
   const k = KANJI[el]
   const c = COMP[el]
   const t = treeOf(el)
@@ -396,7 +419,7 @@ export function Card({ el, store, open, autoSpeak = false, got, word }: { el: st
     measure()
     addEventListener('resize', measure)
     return () => removeEventListener('resize', measure)
-  }, [el, allWords, fit === null, mine.length])
+  }, [el, allWords, fit === null, mine.length, language])
   const parts = t && shownKids(t).length > 0
   const words = mine.length > 0
   // the shown words, those whose other kanji are all known first, each group in order of use; then the rest
@@ -414,25 +437,26 @@ export function Card({ el, store, open, autoSpeak = false, got, word }: { el: st
           <Animated key={el} el={el} className="big" />
           {k && <Readings ch={el} hover={hover} setHover={setHover} className={'aside' + (got?.reading ? ' got' : '')} />}
         </div>
-        <h2 className={got?.meaning ? 'got' : ''}><Faces el={el} />{gloss(el)}</h2>
-        {k ? <p className="also">{k.means ? k.means.map(([m, alone]) => alone ? m : `(${m})`).join(', ') : k.also.join(', ')}</p>
-          : <p className="also">{c?.note ?? (c?.original ? `form of ${c.original}` : 'a part')}{c?.joyo ? '' : ', not a kanji on its own'}</p>}
+        <h2 className={got?.meaning ? 'got' : ''}><Faces el={el} />{study(gloss(el))}</h2>
+        <HanViet el={el} />
+        {k ? <p className="also">{k.means ? k.means.map(([m, alone]) => alone ? study(m) : `(${study(m)})`).join(', ') : k.also.map(study).join(', ')}</p>
+          : <p className="also">{c?.note ? study(c.note) : c?.original ? text(`form of ${c.original}`, `Biến thể của ${c.original}`) : text('a part', 'Thành phần')}{c?.joyo ? '' : text(', not a kanji on its own', ', được học ở đây như một thành phần')}</p>}
         <Story el={el} />
         <Note key={el} el={el} />
       </div>
       <div className="side" ref={sideRef}>
-        {parts && <section><h3 className="sec obvious">parts</h3><Parts t={t!} store={store} open={open} /><Family ch={el} store={store} open={open} /></section>}
+        {parts && <section><h3 className="sec obvious">{text('parts', 'Thành phần')}</h3><Parts t={t!} store={store} open={open} /><Family ch={el} store={store} open={open} /></section>}
         {words && (
           <section>
-            <h3 className="sec obvious">most used words</h3>
+            <h3 className="sec obvious">{text('most used words', 'Từ thường gặp')}</h3>
             <ul className="words">{sorted.slice(0, shown).map(w => <WordRow key={w.w + w.r} w={w} ch={el} open={open} skip={el} dim={!!hover && w.reading !== hover} />)}</ul>
-            {mine.length > (fit ?? k.nshown) && <button className="more-words" onClick={() => { track('words', { el, all: !allWords }); setAllWords(!allWords) }}>{allWords ? 'fewer words' : `${mine.length - (fit ?? k.nshown)} more words`}</button>}
+            {mine.length > (fit ?? k.nshown) && <button className="more-words" onClick={() => { track('words', { el, all: !allWords }); setAllWords(!allWords) }}>{allWords ? text('fewer words', 'Thu gọn từ vựng') : text(`${mine.length - (fit ?? k.nshown)} more words`, `Xem thêm ${mine.length - (fit ?? k.nshown)} từ`)}</button>}
           </section>
         )}
-        {used > 0 && <section><h3 className="sec">part of {used} kanji</h3><UsedIn key={el} el={el} store={store} open={open} /></section>}
+        {used > 0 && <section><h3 className="sec">{text(`part of ${used} kanji`, `Thành phần của ${used} chữ kanji`)}</h3><UsedIn key={el} el={el} store={store} open={open} /></section>}
         {alike > 0 && (
           <details className="more-info">
-            <summary>{alike} look-alike{alike > 1 ? 's' : ''}</summary>
+            <summary>{text(`${alike} look-alike${alike > 1 ? 's' : ''}`, `${alike} chữ dễ nhầm`)}</summary>
             <Lookalikes ch={el} store={store} open={open} />
           </details>
         )}

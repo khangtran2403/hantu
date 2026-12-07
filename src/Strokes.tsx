@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { WIDEST, outline } from './brush'
+import { useLocale } from './studyLanguage'
 import { Glyph } from './Card'
 import { track } from './track'
 import { loadPace } from './prefs'
@@ -36,6 +37,7 @@ const useName = () => 'k' + useId().replace(/[^a-zA-Z0-9]/g, '')
  * wide line along the middle of each stroke, seen only through the stroke's shape. The card has it, and a question
  * about a kanji (Quiz.tsx): what is asked is the kanji as it is written, the same shape on every device. */
 export function Animated({ el, className }: { el: string; className?: string }) {
+  const { t } = useLocale()
   const g = useDrawing(el)
   const ref = useRef<SVGSVGElement>(null)
   const [run, setRun] = useState(0)
@@ -62,7 +64,7 @@ export function Animated({ el, className }: { el: string; className?: string }) 
   if (g === undefined) return <svg className={'drawn ' + (className ?? '')} aria-hidden />
   if (!g) return <span className={className}><Glyph el={el} /></span>
   return (
-    <svg ref={ref} className={'drawn ' + (className ?? '')} viewBox={viewBox(g)} onClick={() => { track('replay', { el }); setRun(run + 1) }} role="img" aria-label={`${el}, drawn stroke by stroke; click to replay`}>
+    <svg ref={ref} className={'drawn ' + (className ?? '')} viewBox={viewBox(g)} onClick={() => { track('replay', { el }); setRun(run + 1) }} role="img" aria-label={t(`${el}, drawn stroke by stroke; click to replay`, `${el} được vẽ theo từng nét. Bấm để xem lại.`)}>
       <defs>{shapes(g).map((s, i) => <clipPath key={i} id={name + i}><path d={s} /></clipPath>)}</defs>
       {shapes(g).map((s, i) => <path key={'g' + i} className="ghost" d={s} />)}
       {g.d.map((d, i) => <path key={'i' + i + '-' + run} className="ink" d={d} strokeWidth={WIDEST + 2} clipPath={`url(#${name + i})`} />)}
@@ -75,6 +77,7 @@ export function Animated({ el, className }: { el: string; className?: string }) 
  * are (+25) and a click on it shows them all, the more strokes the smaller the frames (style.css), so that 29 fit
  * where 10 do. Under the kanji (the two-column card) there is room for all of them, and all are shown. */
 export function StrokeOrder({ el, compact }: { el: string; compact?: boolean }) {
+  const { t } = useLocale()
   const g = useDrawing(el)
   const name = useName()
   const [all, setAll] = useState(false)
@@ -84,12 +87,12 @@ export function StrokeOrder({ el, compact }: { el: string; compact?: boolean }) 
   const [bx, by, side] = g.box ?? [0, 0, 109]
   const r = side / 109
   const frames = (
-      <ol className={'frames' + (compact ? ' compact' : '') + (capped ? ' capped' : '')} aria-label={`stroke order, ${g.d.length} strokes`}>
+      <ol className={'frames' + (compact ? ' compact' : '') + (capped ? ' capped' : '')} aria-label={t(`stroke order, ${g.d.length} strokes`, `Thứ tự ${g.d.length} nét`)}>
         {g.d.map((d, i) => {
           const [x, y] = start(d)
           return (
             <li key={i}>
-              <svg viewBox={vb} aria-label={`stroke ${i + 1}`}>
+              <svg viewBox={vb} aria-label={t(`stroke ${i + 1}`, `Nét ${i + 1}`)}>
                 <line className="guide" x1={bx} y1={by + side / 2} x2={bx + side} y2={by + side / 2} />
                 <line className="guide" x1={bx + side / 2} y1={by} x2={bx + side / 2} y2={by + side} />
                 {/* each shape is written once, in the first frame, and used by name in the frames after */}
@@ -102,8 +105,8 @@ export function StrokeOrder({ el, compact }: { el: string; compact?: boolean }) 
             </li>
           )
         })}
-        {capped && <li className="rest"><button onClick={() => { track('strokes', { el }); setAll(true) }} aria-label={`show the other ${g.d.length - 4} strokes`}>+{g.d.length - 4}</button></li>}
+        {capped && <li className="rest"><button onClick={() => { track('strokes', { el }); setAll(true) }} aria-label={t(`show the other ${g.d.length - 4} strokes`, `Xem ${g.d.length - 4} nét còn lại`)}>+{g.d.length - 4}</button></li>}
       </ol>
   )
-  return compact ? frames : <section><h3 className="sec">stroke order <span className="count">{g.d.length} strokes</span></h3>{frames}</section>
+  return compact ? frames : <section><h3 className="sec">{t('stroke order', 'Thứ tự nét')} <span className="count">{t(`${g.d.length} strokes`, `${g.d.length} nét`)}</span></h3>{frames}</section>
 }

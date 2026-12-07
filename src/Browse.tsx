@@ -5,10 +5,11 @@ import { BEGINNER, lam, levelOf, marks, mu, pOf } from './levels'
 import { KanjiTip, mainReadings } from './Card'
 import { track } from './track'
 import { Legend, type Mark } from './Legend'
+import { localizeStudy, useLocale, type StudyLanguage } from './studyLanguage'
 
 
 /** What a search looks through: every meaning the card or the dictionary gives, as terms (day; sun is two), and the readings. */
-const INDEX = new Map<string, { terms: string[]; readings: string[] }>()
+const INDEX = new Map<string, { terms: string[]; vietnamese: string[]; readings: string[] }>()
 function indexed(el: string) {
   let x = INDEX.get(el)
   if (!x) {
@@ -17,6 +18,7 @@ function indexed(el: string) {
     x = {
       // as plain words: each term (day; sun is two), and each meaning as given (day sun), for one typed off the card
       terms: [...new Set(said.flatMap(s => [s, ...s.split(/[;,]/)]).map(s => words(s.toLowerCase()).join(' ')).filter(Boolean))],
+      vietnamese: [...new Set([...said.map(s => localizeStudy(s, 'vi')), ...(k?.sinoVietnamese ?? c?.sinoVietnamese ?? [])].flatMap(s => s.split(/[;,]/)).map(viPhrase).filter(Boolean))],
       readings: [...(k?.on ?? c?.on ?? []), ...(k?.kun ?? c?.kun ?? [])].map(r => r.replace(/^-|-$/g, '')),
     }
     INDEX.set(el, x)
@@ -28,23 +30,29 @@ function indexed(el: string) {
  * 6 the character itself, typed or pasted, alone or in a word (明日 finds 明 and 日; kana in a search is a reading, not the part マ);
  * 5 a meaning in full (sun), 4 a reading in full, in kana or romaji (めい, mei; あか or あかるい for あか.るい);
  * 3 whole words of a meaning (rising sun), 2 the start of one (brig, sunk), 1 the start of a reading (me). */
-export function rank(el: string, query: string): number {
+export function rank(el: string, query: string, language: StudyLanguage = 'en'): number {
   // full-width letters as typed through an input method; to eat, the sun: eat, sun
   const q = query.normalize('NFKC').trim().toLowerCase().replace(/^(to|a|an|the)\s+(?=\S)/, '')
   if (!q) return 1
   if (el.toLowerCase() === q || (!/^[ぁ-ゖァ-ヶ]$/.test(el) && [...q].includes(el))) return 6
-  const { terms, readings } = indexed(el)
+  const { terms, vietnamese, readings } = indexed(el)
+  const vi = language === 'vi' && /^[\p{Script=Latin}\s\p{P}]+$/u.test(q) ? viPhrase(q) : ''
+  if (vi && vietnamese.includes(vi)) return 5
   // a meaning is asked for in plain letters only: kō is a reading, and must not find every word in k
   const phrase = /^[\x20-\x7e]+$/.test(q) ? words(q).join(' ') : ''
   if (phrase && terms.includes(phrase)) return 5
   if (readings.some(r => reads(q, r) || (r.includes('.') && reads(q, r.split('.')[0])))) return 4
   if (phrase && terms.some(t => ` ${t} `.includes(` ${phrase} `))) return 3
+  if (vi && vietnamese.some(t => ` ${t} `.includes(` ${vi} `))) return 3
   if (phrase && terms.some(t => ` ${t}`.includes(` ${phrase}`))) return 2
+  if (vi && vietnamese.some(t => ` ${t}`.includes(` ${vi}`))) return 2
   return readings.some(r => reads(q, r, true)) ? 1 : 0
 }
 function words(s: string) { return s.split(/[^a-z0-9']+/).filter(Boolean) }
+function viPhrase(s: string) { return s.toLowerCase().replace(/[^\p{Script=Latin}]+/gu, ' ').trim() }
 
 export function Browse({ store, open }: { store: Store; open: (el: string) => void }) {
+  const { t, language } = useLocale()
   const [q, setQ] = useState('')
   // what is shown: the tiles drawn with each mark of the legend that is switched on. What has no card yet is a kanji or
   // a part; who starts beyond a beginner is not shown the parts they have not met; #kanji/seen is what has a card
@@ -62,8 +70,8 @@ export function Browse({ store, open }: { store: Store; open: (el: string) => vo
     // a tile with a card is drawn with two marks, of its meaning and of its reading: shown if either is on
     const shown = (el: string) => store.cards[el] ? on[status(store, el, 'm') as Mark] || on[status(store, el, 'r') as Mark] : on[KANJI[el] ? 'kanji' : 'part']
     if (!q.trim()) return sorted.filter(shown)
-    return sorted.map(el => [el, rank(el, q)] as const).filter(([el, r]) => r === 6 || (r > 0 && shown(el))).sort((a, b) => b[1] - a[1]).map(([el]) => el)
-  }, [q, on, store, sorted])
+    return sorted.map(el => [el, rank(el, q, language)] as const).filter(([el, r]) => r === 6 || (r > 0 && shown(el))).sort((a, b) => b[1] - a[1]).map(([el]) => el)
+  }, [q, on, store, sorted, language])
   // what was looked for, once the typing has rested a second, with how many it found
   useEffect(() => {
     const s = q.trim().slice(0, 40)
@@ -75,11 +83,11 @@ export function Browse({ store, open }: { store: Store; open: (el: string) => vo
   return (
     <div className="browse">
       <div className="controls">
-        <input className="search" placeholder="search: 明, bright, めい, mei" value={q} onChange={e => setQ(e.target.value)}
-          autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="search" onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} aria-label="search kanji by character, meaning or reading" />
+        <input className="search" placeholder={t('search: 明, bright, めい, mei', 'Tìm: 明, sáng, minh, めい')} value={q} onChange={e => setQ(e.target.value)}
+          autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="search" onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} aria-label={t('Search kanji by character, meaning or reading', 'Tìm kanji theo mặt chữ, nghĩa hoặc cách đọc')} />
         <Legend on={on} flip={m => setOn(o => ({ ...o, [m]: !o[m] }))} />
       </div>
-      {!list.length && <p className="sub none">{q.trim() ? `Nothing found for “${q.trim()}”${Object.values(on).every(Boolean) ? '' : ' among what is switched on'}.` : 'Everything is switched off.'}</p>}
+      {!list.length && <p className="sub none">{q.trim() ? t(`Nothing found for “${q.trim()}”${Object.values(on).every(Boolean) ? '' : ' among what is switched on'}.`, `Không tìm thấy “${q.trim()}”${Object.values(on).every(Boolean) ? '' : ' trong các mục đang bật'}.`) : t('Everything is switched off.', 'Tất cả bộ lọc đều đang tắt.')}</p>}
       <div className={'cells' + (on.kanji ? '' : ' plain')}>
           {list.map(el => (
             <button key={el} className={'cell ' + marks(store, el) + (KANJI[el] ? '' : ' part')} onClick={() => { track('browse', { el, ...(q.trim() && { q: q.trim().slice(0, 40) }) }); open(el) }}

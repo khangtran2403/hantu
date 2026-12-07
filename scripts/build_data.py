@@ -13,6 +13,7 @@ import io
 import math
 import re
 import statistics
+import sys
 import unicodedata
 import json
 import urllib.request
@@ -30,7 +31,7 @@ LLM = ROOT / "data" / "llm"
 # hard a kanji is (kanji-data.json, kanken-levels.hs; see difficulty), and the fonts of FACES. The list is a file of
 # its own because CI keeps data/raw by it (deploy.yml): a source is downloaded again when the list changes, and not
 # when this script does.
-SOURCES = json.load(open(ROOT / "data" / "sources.json"))
+SOURCES = json.load(open(ROOT / "data" / "sources.json", encoding="utf-8"))
 
 # The typefaces a card shows its kanji in, beside the drawing: how the same kanji is cut for a book, a screen, a
 # schoolbook, a sign, a marker and a brush. Free ones (OFL, from Google Fonts at one commit), so they are the same on every
@@ -67,13 +68,22 @@ def load_kanjidic() -> dict[str, dict]:
         groups = rm.findall("rmgroup") if rm is not None else []
         rd = lambda t: [r.text for g in groups for r in g.findall("reading") if r.get("r_type") == t]
         grade = misc.findtext("grade")
+        vi = list(dict.fromkeys(unicodedata.normalize("NFC", r.strip().lower()) for r in rd("vietnam") if r and r.strip()))
         out[ch.findtext("literal")] = {
             "grade": int(grade) if grade else None,
             "strokes": int(misc.findtext("stroke_count")),
             "on": rd("ja_on"),
             "kun": rd("ja_kun"),
+            **({"sinoVietnamese": vi} if vi else {}),
             "meanings": [m.text for g in groups for m in g.findall("meaning") if m.get("m_lang") is None],
         }
+    # These shinjitai use the readings of their traditional forms in Sino-Vietnamese.
+    for ch, traditional in {"桜": "櫻", "売": "賣"}.items():
+        if ch in out and (vi := out.get(traditional, {}).get("sinoVietnamese")):
+            out[ch]["sinoVietnamese"] = vi
+    for ch, variant in VARIANTS.items():
+        if ch in out and "sinoVietnamese" not in out[ch] and (vi := out.get(variant, {}).get("sinoVietnamese")):
+            out[ch]["sinoVietnamese"] = vi
     return out
 
 
@@ -83,7 +93,7 @@ VARIANTS = {"剝": "剥", "頰": "頬", "塡": "填", "𠮟": "叱"}  # jōyō f
 
 def load_kanken() -> dict[str, float]:
     """Kanji kentei level of each kanji: 10 (first grade) … 2 (the last jōyō ones); 2.5 is 準2級."""
-    parts = re.split(r"\n(\w+) :: S.Set Char\n", (RAW / "kanken-levels.hs").read_text())
+    parts = re.split(r"\n(\w+) :: S.Set Char\n", (RAW / "kanken-levels.hs").read_text(encoding="utf-8"))
     out = {c: KANKEN[parts[i]] for i in range(1, len(parts), 2) for c in parts[i + 1] if ord(c) > 0x3000}
     return out | {v: out[c] for v, c in VARIANTS.items() if c in out}
 
@@ -141,7 +151,7 @@ def difficulty(joyo: list[str], freq: dict, kd: dict) -> tuple[dict[str, int], d
     new, so they get their own term instead of a kentei level. Courses still teach them late (WaniKani 俺 at 44)."""
     import numpy as np
     kanken = load_kanken()
-    ext = json.load(open(RAW / "kanji-data.json"))
+    ext = json.load(open(RAW / "kanji-data.json", encoding="utf-8"))
     ext |= {v: ext[c] for v, c in VARIANTS.items() if c in ext}
     new = np.array([kanken[c] == 2 for c in joyo])
     names = ["log10 frequency", "strokes", "kentei level", "added in 2010"]
@@ -243,7 +253,7 @@ def fix_trees(trees: dict, kvg: dict, kd: dict) -> dict:
     names a stroke group after a kanji it only resembles: 止 as 卜 "divining crack" + 2 strokes, 重 as a 2-stroke
     千 + 里, 彳 as 亻. data/llm/trees.json (written and reviewed like the cards) gives the parts of such an
     element; wherever the element appears, in any tree, it takes those parts, each with its own (fixed) tree."""
-    fixes = json.loads((LLM / "trees.json").read_text()) if (LLM / "trees.json").exists() else {}
+    fixes = json.loads((LLM / "trees.json").read_text(encoding="utf-8")) if (LLM / "trees.json").exists() else {}
     memo: dict[str, dict] = {}
     seen = defaultdict(Counter)  # strokes of parts with no entry of their own (𠂇 in 有), as drawn inside others
     for t in kvg.values():
@@ -331,7 +341,7 @@ def place(trees: dict) -> Counter:
     ids = load_ids()
     how = Counter()
     # the pairs neither source places (2%), and corrections: element + part → place, written and reviewed like the cards
-    written = json.loads((LLM / "positions.json").read_text()) if (LLM / "positions.json").exists() else {}
+    written = json.loads((LLM / "positions.json").read_text(encoding="utf-8")) if (LLM / "positions.json").exists() else {}
 
     def leaves(t: dict) -> set[str]:
         return {t["el"], t.get("original", "")} | {c for k in t["kids"] for c in leaves(k)}
@@ -503,8 +513,8 @@ def build_faces(els: list[str], app: Path) -> None:
         info.append({"id": key, "kind": kind, "name": name, "lacks": "".join(chr(c) for c in codes if c not in set(has))})
         print(f"face {name}: {len(has)} of {len(codes)} elements")
     print(f"faces: {size / 1e6:.2f} MB in {len(css)} files")
-    app.joinpath("faces.css").write_text("\n".join(css) + "\n")
-    app.joinpath("faces.json").write_text(json.dumps(info, ensure_ascii=False, separators=(",", ":")))
+    app.joinpath("faces.css").write_text("\n".join(css) + "\n", encoding="utf-8")
+    app.joinpath("faces.json").write_text(json.dumps(info, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
 def nodes(t: dict, root: bool = True) -> list[str]:
@@ -637,6 +647,39 @@ def load_words() -> list[dict]:
     return out
 
 
+def load_vietnamese(wanted: set[str]) -> dict[str, str]:
+    """Bunchaway glosses by spelling. Keep up to three senses and omit example sentences."""
+    out = {}
+    with (RAW / "ja-vi.csv").open(encoding="utf-8-sig", newline="") as source:
+        for word, definition, *_ in csv.reader(source):
+            if word not in wanted:
+                continue
+            senses = []
+            for line in definition.splitlines():
+                line = line.strip()
+                if re.match(r"^(?:ví dụ|vd\s*[:.])", line, re.IGNORECASE):
+                    break
+                if sense := re.sub(r"^\d+[.)]\s*", "", line).strip():
+                    senses.append(sense)
+            if senses:
+                out[word] = unicodedata.normalize("NFC", "; ".join(senses[:3]))
+    return out
+
+
+def add_vietnamese(kanji: dict, common: list[dict]) -> None:
+    cards = [w for k in kanji.values() for w in k["words"]]
+    words = cards + common
+    definitions = load_vietnamese({w["w"] for w in words})
+    with (OUT / "vocabulary-vi.tsv").open(encoding="utf-8", newline="") as source:
+        overrides = {(word, reading): meaning for word, reading, meaning in csv.reader(source, delimiter="\t")
+                     if not word.startswith("#")}
+    # Use reading-specific glosses for entries whose written form can mean different things.
+    for w in words:
+        form = w["w"]
+        if vi := overrides.get((form, w["r"]), definitions.get(form)):
+            w["vi"] = vi
+
+
 def candidate_words(joyo_set: set[str]) -> dict[str, list[dict]]:
     """Per kanji, the 40 most used common words containing it (wordfreq: books, subtitles, web, news),
     each written form once per reading: the evidence the writers choose from (data/llm/in)."""
@@ -668,7 +711,7 @@ def export_llm_input(order: list[str], kanji: dict, components: dict, cands: dic
             "parts": [{"part": k["el"], "name": name(k["el"]), **({"sound": True} if "phon" in k else {})} for k in kanji[c]["tree"]["kids"]],
             "candidate_words": cands.get(c, []),
         } for c in chs[b:b + BATCH]]
-        (LLM / "in" / f"{b // BATCH:02d}.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1))
+        (LLM / "in" / f"{b // BATCH:02d}.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def load_written() -> dict[str, dict]:
@@ -676,12 +719,12 @@ def load_written() -> dict[str, dict]:
     out = {}
     for f in [LLM / "gold.json", *sorted((LLM / "out").glob("*.json"))]:
         if f.exists():
-            for x in json.loads(f.read_text()):
+            for x in json.loads(f.read_text(encoding="utf-8")):
                 out.setdefault(x["kanji"], x)
     return out
 
 
-SENSES = json.loads((LLM / "senses.json").read_text()) if (LLM / "senses.json").exists() else {}
+SENSES = json.loads((LLM / "senses.json").read_text(encoding="utf-8")) if (LLM / "senses.json").exists() else {}
 
 
 def lit_senses(w: dict) -> list[str] | None:
@@ -702,9 +745,9 @@ def senses(w: dict) -> list[str] | None:
 
 # How each kanji is used as a token of its own (10分, アメリカ人, 見る), which wordfreq counts apart from the words
 # with it: written per kanji in data/llm/alone.json, each use with its share of those tokens
-ALONE = json.loads((LLM / "alone.json").read_text()) if (LLM / "alone.json").exists() else {}
+ALONE = json.loads((LLM / "alone.json").read_text(encoding="utf-8")) if (LLM / "alone.json").exists() else {}
 # Main meanings in the order a reader meets them, each [meaning, alone]: alone false = only inside words (生: [life, false], [raw, true]).
-MEANS = json.loads((LLM / "means.json").read_text()) if (LLM / "means.json").exists() else {}
+MEANS = json.loads((LLM / "means.json").read_text(encoding="utf-8")) if (LLM / "means.json").exists() else {}
 
 
 def written_card(x: dict, wf: dict) -> dict:
@@ -797,6 +840,7 @@ def main() -> None:
             **meaning(el, orig),
             **({"original": orig} if orig else {}),
             **({"on": kd[el]["on"], "kun": kd[el]["kun"]} if el in kd else {}),
+            **({"sinoVietnamese": vi} if (vi := kd.get(el, {}).get("sinoVietnamese")) and el not in joyo_set else {}),
             "joyo": el in joyo_set,
             "usedIn": sorted(used_in[el], key=lambda c: -freq.get(c, 0)),
         }
@@ -838,6 +882,7 @@ def main() -> None:
     for ch in joyo:
         kanji[ch] |= written_card(written[ch], wf)
     common = load_words()
+    add_vietnamese(kanji, common)
     rank, by_freq, kanken, levels = difficulty(joyo, freq, kd)
     # use: how much of common vocabulary is written with the kanji, per million words (names do not count,
     # unlike in character counts, where 藤 and 阪 rank high)
@@ -856,7 +901,7 @@ def main() -> None:
         "components": components,
         "order": orders["simple first"],
         "families": fams,
-    }, ensure_ascii=False, indent=1))
+    }, ensure_ascii=False, indent=1), encoding="utf-8")
 
     # the app's copy: compact, with coverage curves for the analysis page
     curves = {name: [round(c, 4) for c in coverage(items, joyo_set, freq)] for name, items in orders.items()}
@@ -869,18 +914,18 @@ def main() -> None:
         "families": fams,
         "curves": curves,
         "levels": levels,
-    }, ensure_ascii=False, separators=(",", ":")))
+    }, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     # how each kanji and part is drawn, for the stroke order animation; loaded by the app only when shown
     strokes = load_strokes(set(order) | set(joyo))
-    app.joinpath("strokes.json").write_text(json.dumps(strokes, ensure_ascii=False, separators=(",", ":")))
+    app.joinpath("strokes.json").write_text(json.dumps(strokes, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     drawn = {ch: len(strokes[ch]["d"]) if ch in strokes else 0 for ch in joyo}
     build_faces(order, app)
 
-    # every common word written with jōyō kanji, for looking words up in the reader: [word, reading, gloss]
-    lexicon = sorted({w["w"]: [w["w"], w["r"], w["g"]] for w in common
+    # every common word written with jōyō kanji: [word, reading, English gloss, Vietnamese gloss when available]
+    lexicon = sorted({w["w"]: [w["w"], w["r"], w["g"], *([w["vi"]] if "vi" in w else [])] for w in common
                       if all(c in joyo_set or not is_kanji(c) or c == "々" for c in w["w"])}.values())
-    app.joinpath("words.json").write_text(json.dumps(lexicon, ensure_ascii=False, separators=(",", ":")))
+    app.joinpath("words.json").write_text(json.dumps(lexicon, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     report(kd, freq, joyo, joyo_set, trees, components, orders, fams, unnamed, missing, levels, drawn)
 
@@ -968,10 +1013,11 @@ def report(kd, freq, joyo, joyo_set, trees, components, orders, fams, unnamed, m
         p("Add them to `data/components.tsv`:\n")
         p(" ".join(f"{el}({len(components[el]['usedIn'])})" for el in unnamed) + "\n")
 
-    OUT.joinpath("report.md").write_text("\n".join(L))
+    OUT.joinpath("report.md").write_text("\n".join(L), encoding="utf-8")
     print("\n".join(L[:6]))
     print(f"unnamed components: {len(unnamed)}")
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")
     main()

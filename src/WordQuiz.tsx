@@ -4,7 +4,8 @@ import type { Card as SrsCard } from './srs'
 import { WordRow } from './Card'
 import { speak } from './speech'
 import { track } from './track'
-import { entries, glosses, meant, readAs } from './words'
+import { entries, glosses, meant, meantVietnamese, readAs } from './words'
+import { useLocale, wordMeaning, type StudyLanguage } from './studyLanguage'
 
 /** A word in kanji; its reading (kana or romaji) and its meaning are typed, then checked: each field turns green or
  * red where it stands and moves the kanji's memory of that (srs.ts), and the word as its card has it appears below. The screen stays the word's: a word has two
@@ -14,16 +15,21 @@ import { entries, glosses, meant, readAs } from './words'
 export function WordQuiz({ el, w, card, open, autoSpeak, onDone }: { el: string; w: Word; card: SrsCard; open: (el: string) => void; autoSpeak: boolean; onDone: (meaning: boolean, reading: boolean) => void }) {
   const [reading, setReading] = useState('')
   const [meaning, setMeaning] = useState('')
-  const [res, setRes] = useState<{ w: Word; reading: boolean; meaning: boolean } | null>(null)
+  const [res, setRes] = useState<{ w: Word; reading: boolean; meaning: boolean; language: StudyLanguage } | null>(null)
   const meaningRef = useRef<HTMLInputElement>(null)
   const t0 = useRef(Date.now())
   const passed = !!res && res.reading && res.meaning
+  const { t, language: studyLanguage } = useLocale()
+  const ws = entries(el, w)
+  const language = res?.language ?? (studyLanguage === 'vi' && ws.every(x => wordMeaning(x, 'vi').lang === 'vi') ? 'vi' : 'en')
 
   const check = () => {
-    const ws = entries(el, w)
     const hit = readAs(reading, ws)  // 紅葉 is こうよう and もみじ: the one typed is the one whose meaning is asked
     const shown = hit ?? w
-    const r = { w: shown, reading: !!hit, meaning: meant(meaning, ...glosses(shown)) }
+    const r = {
+      w: shown, reading: !!hit, language,
+      meaning: language === 'vi' ? meantVietnamese(meaning, wordMeaning(shown, 'vi').text) : meant(meaning, ...glosses(shown)),
+    }
     track('quiz', { in: 'review', el, word: w.w, typed: [reading, meaning], reading: r.reading, meaning: r.meaning, ms: [Date.now() - t0.current], card })
     setRes(r)
     if (autoSpeak) speak(shown.r)
@@ -46,26 +52,27 @@ export function WordQuiz({ el, w, card, open, autoSpeak, onDone }: { el: string;
   const field = (ok?: boolean) => 'field' + (ok === undefined ? '' : ok ? ' right' : ' wrong')
   return (
     <form className={'quiz word-quiz' + (res ? ' answered' : '')} onSubmit={e => { e.preventDefault(); if (!res) check() }}>
-      <div className="prompt word" style={{ '--n': [...w.w].length } as React.CSSProperties}>{w.w}</div>
-      <p className="sub">How is it read, and what does it mean?</p>
+      <div className="prompt word" lang="ja" style={{ '--n': [...w.w].length } as React.CSSProperties}>{w.w}</div>
+      <p className="sub">{t('How is it read, and what does it mean?', 'Nhập cách đọc và nghĩa của từ này.')}</p>
       <div className="choices">
         {/* in kana or romaji; kanji (an input method's conversion) is not a reading, and the browser says so */}
         <input className={field(res?.reading)} value={reading} onChange={e => setReading(e.target.value)} readOnly={!!res} autoFocus
-          placeholder="reading: kana or romaji" aria-label="reading, in kana or romaji" pattern="[^一-鿿]*" title="in kana or romaji, not kanji"
+          placeholder={t('reading: kana or romaji', 'Cách đọc (kana hoặc romaji)')} aria-label={t('Reading in kana or romaji', 'Cách đọc bằng kana hoặc romaji')} pattern="[^一-鿿]*" title={t('Use kana or romaji', 'Nhập kana hoặc romaji')}
           lang="ja" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} enterKeyHint="next"
           onKeyDown={e => { if (e.key === 'Enter' && !res && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) meaningRef.current?.focus() } }} />
         <div className="ans">
           <input ref={meaningRef} className={field(res?.meaning)} value={meaning} onChange={e => setMeaning(e.target.value)} readOnly={!!res}
-            placeholder="meaning" aria-label="meaning, in English" autoCapitalize="none" autoComplete="off" enterKeyHint="done"
-            onKeyDown={e => { if (e.key === 'Enter' && e.repeat) e.preventDefault() }} />
-          {res && !res.meaning && meaning.trim() && <button className="overrule" type="button" onClick={overrule} aria-label="my meaning was right">I was right</button>}
+            placeholder={language === 'vi' ? 'Nghĩa tiếng Việt' : t('meaning', 'Nghĩa tiếng Anh')} aria-label={language === 'vi' ? 'Nghĩa tiếng Việt' : t('Meaning in English', 'Nghĩa tiếng Anh')}
+            lang={language} autoCapitalize="none" autoComplete="off" enterKeyHint="done"
+            onKeyDown={e => { if (e.key === 'Enter' && (e.repeat || e.nativeEvent.isComposing)) e.preventDefault() }} />
+          {res && !res.meaning && meaning.trim() && <button className="overrule" type="button" onClick={overrule} aria-label={t("My meaning was right", "Đánh dấu câu trả lời về nghĩa là đúng")}>{t("I was right", "Tôi đã trả lời đúng")}</button>}
         </div>
       </div>
       {/* no kanji of it marked: on a card the red one is the card's own, and here there is no card */}
       {res && <ul className="words asked"><WordRow w={res.w} ch="" open={open} /></ul>}
       <div className="grade">
-        {!res ? <button className="next" type="submit">check <span className="key">↵</span></button>
-          : <button className={'next ' + (passed ? 'good' : 'bad')} type="button" onClick={() => onDone(res.meaning, res.reading)}>next <span className="key">↵</span></button>}
+        {!res ? <button className="next" type="submit">{t('check', 'Kiểm tra')} <span className="key">↵</span></button>
+          : <button className={'next ' + (passed ? 'good' : 'bad')} type="button" onClick={() => onDone(res.meaning, res.reading)}>{t('next', 'Tiếp tục')} <span className="key">↵</span></button>}
       </div>
     </form>
   )

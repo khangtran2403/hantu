@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { COMP, KANJI, ORDER, POS, gloss } from './data'
+import { useLocale } from './studyLanguage'
 import { rank } from './Browse'
 import type { Store } from './srs'
 import { standing } from './levels'
@@ -36,6 +37,12 @@ const PLACE: Record<string, string> = {
   sides: 'left and right', ends: 'top and bottom',
   '⿴': 'frame, all around', '⿵': 'frame, open below', '⿶': 'frame, open above', '⿷': 'frame, open to the right',
   '⿸': 'frame, top and left', '⿹': 'frame, top and right', '⿺': 'frame, left and bottom', '⿻': 'merged into one shape',
+}
+const PLACE_VI: Record<string, string> = {
+  left: 'bên trái', right: 'bên phải', top: 'phía trên', bottom: 'phía dưới', middle: 'ở giữa', inside: 'bên trong',
+  sides: 'trái và phải', ends: 'trên và dưới',
+  '⿴': 'khung bao quanh', '⿵': 'khung mở phía dưới', '⿶': 'khung mở phía trên', '⿷': 'khung mở bên phải',
+  '⿸': 'khung phía trên và bên trái', '⿹': 'khung phía trên và bên phải', '⿺': 'khung bên trái và phía dưới', '⿻': 'ghép thành một hình',
 }
 const S = 14            // half a node's side: a square tile, as a kanji is everywhere else
 // a node's own graph: between two columns of one step (room for a count, and for an arrow coming down beside it), between rows, between two steps
@@ -331,6 +338,8 @@ const Scene = memo(function Scene({ view, store, hot, focus }: { view: View; sto
 type Tip = { x: number; y: number; node?: N; link?: L; ends?: N; leaf?: string }
 
 export function Graph({ store, open }: { store: Store; open: (el: string) => void }) {
+  const { t, study, language } = useLocale()
+  const positions = language === 'vi' ? PLACE_VI : PLACE
   const [focus, setFocus] = useState<string | null>(null)
   const focusRef = useRef(focus)
   focusRef.current = focus
@@ -450,7 +459,7 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
   // is shown in the graph, never as a card: its own graph, which for a kanji nothing is built from is all it is built
   // from (around). Its card is one click further, on its tile or on "its card" in the bar
   const [q, setQ] = useState('')
-  const found = useMemo(() => q.trim() ? ORDER.map(el => [el, rank(el, q)] as const).filter(([, r]) => r > 0).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([el]) => el) : [], [q])
+  const found = useMemo(() => q.trim() ? ORDER.map(el => [el, rank(el, q, language)] as const).filter(([, r]) => r > 0).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([el]) => el) : [], [q, language])
   const pick = (el: string) => { track('search', { q: q.trim().slice(0, 40), el, in: 'graph' }); setQ(''); see(el) }
   const hot = tip?.node?.id ?? tip?.ends?.id ?? tip?.leaf ?? null
   // what the pointer rests on for half a second or more, logged as a card's tooltip is
@@ -464,21 +473,21 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
     <div className="graph-wrap">
       <div className="graph-bar">
         <span className="find">
-          <input className="search" placeholder="find: 日, sun, にち" value={q} onChange={e => setQ(e.target.value)} onBlur={() => setQ('')}
-            autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="search" aria-label="find a part or a kanji by character, meaning or reading"
+          <input className="search" placeholder={t('find: 日, sun, にち', 'Tìm: 日, mặt trời, nhật, にち')} value={q} onChange={e => setQ(e.target.value)} onBlur={() => setQ('')}
+            autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="search" aria-label={t('Find a part or kanji by character, meaning or reading', 'Tìm thành phần hoặc kanji theo mặt chữ, nghĩa hoặc cách đọc')}
             onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && found[0]) pick(found[0]); else if (e.key === 'Escape') e.currentTarget.blur() }} />
           {q.trim() && (
             <span className="found" role="listbox">
               {/* chosen as the press lands: a click would come after the field has lost the focus and emptied the list */}
-              {found.map(el => <button key={el} role="option" aria-selected={false} className={KANJI[el] ? '' : 'part'} onPointerDown={e => { e.preventDefault(); pick(el) }}><b className="jp">{glyph(el)}</b> {gloss(el)}</button>)}
-              {!found.length && <span className="sub small">nothing found</span>}
+              {found.map(el => <button key={el} role="option" aria-selected={false} className={KANJI[el] ? '' : 'part'} onPointerDown={e => { e.preventDefault(); pick(el) }}><b className="jp">{glyph(el)}</b> {study(gloss(el))}</button>)}
+              {!found.length && <span className="sub small">{t('nothing found', 'không tìm thấy')}</span>}
             </span>
           )}
         </span>
         <span className="slot">
           {focus
-            ? <><button className="sel" onClick={() => open(focus)}><b className="jp">{glyph(focus)}</b> {gloss(focus)}</button><button className="go" onClick={() => open(focus)}>its card</button><button className="go" onClick={() => see(null)}>back<span className="long"> to the whole graph</span></button></>
-            : <span className="how sub small" aria-label="Left to right: parts, then what they build. Top to bottom: learning order."><span>→ parts, then what they build</span><span>↓ learning order</span></span>}
+            ? <><button className="sel" onClick={() => open(focus)}><b className="jp">{glyph(focus)}</b> {study(gloss(focus))}</button><button className="go" onClick={() => open(focus)}>{t('its card', 'mở thẻ')}</button><button className="go" onClick={() => see(null)}>{t('back', 'quay lại')}<span className="long">{t(' to the whole graph', ' sơ đồ tổng thể')}</span></button></>
+            : <span className="how sub small" aria-label={t('Left to right: parts, then what they build. Top to bottom: learning order.', 'Từ trái sang phải là thành phần và chữ được tạo thành. Từ trên xuống dưới là thứ tự học.')}><span>{t('→ parts, then what they build', '→ thành phần, rồi đến chữ được ghép')} </span><span>{t('↓ learning order', '↓ thứ tự học')}</span></span>}
         </span>
         <Legend />
       </div>
@@ -488,15 +497,15 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
       onPointerUp={e => { fingers.current.delete(e.pointerId); const d = drag.current; drag.current = null; const hit = at(e); if (!d || d.moved) return; if (hit?.node || hit?.ends) click((hit.node ?? hit.ends)!.id); else if (hit?.leaf) open(hit.leaf); else if (!hit) see(null) }}  // a kanji nothing is built from has no graph of its own: its card. A click on nothing: back to the whole graph, as the card drawer closes
       onPointerLeave={e => { fingers.current.delete(e.pointerId); drag.current = null; setTip(null) }}
       onPointerCancel={e => { fingers.current.delete(e.pointerId); drag.current = null }}>
-      <svg role="img" aria-label="Kanji and the parts they are built from">
+      <svg role="img" aria-label={t('Kanji and the parts they are built from', 'Kanji và các thành phần tạo nên từng chữ')}>
         <defs><marker id="arrow" viewBox="0 0 8 8" refX="1" refY="4" markerWidth="6" markerHeight="6" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,1L7,4L0,7z" /></marker></defs>
         <g className="pan" ref={panEl}><Scene view={view} store={store} hot={hot} focus={focus} /></g>
       </svg>
       {tip && (
         <div className="graph-tip" ref={tipRef}>
-          {tip.node && <><b className="jp">{glyph(tip.node.id)}</b> {gloss(tip.node.id)}<span>in {uses(tip.node.id)} kanji</span></>}
-          {tip.link && <><b className="jp">{glyph(tip.link.source.id)} → {glyph(tip.link.target.id)}</b><span>{tip.link.pos.map(p => PLACE[p] ?? p).join(', ') || 'part'}{tip.link.sound ? ' · gives the sound' : ''}</span></>}
-          {tip.leaf && <><b className="jp">{tip.leaf}</b> {gloss(tip.leaf)}</>}
+          {tip.node && <><b className="jp">{glyph(tip.node.id)}</b> {study(gloss(tip.node.id))}<span>{t(`in ${uses(tip.node.id)} kanji`, `xuất hiện trong ${uses(tip.node.id)} kanji`)}</span></>}
+          {tip.link && <><b className="jp">{glyph(tip.link.source.id)} → {glyph(tip.link.target.id)}</b><span>{tip.link.pos.map(p => positions[p] ?? p).join(', ') || t('part', 'thành phần')}{tip.link.sound ? t(' · gives the sound', ' · gợi cách đọc') : ''}</span></>}
+          {tip.leaf && <><b className="jp">{tip.leaf}</b> {study(gloss(tip.leaf))}</>}
           {tip.ends && <><b className="jp">{glyph(tip.ends.id)} →</b><span className="jp many">{tip.ends.ends.join(' ')}</span></>}
         </div>
       )}

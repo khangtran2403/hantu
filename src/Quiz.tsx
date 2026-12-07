@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { localizeStudy, useLocale, type StudyLanguage } from './studyLanguage'
 import { COMP, KANJI, hira } from './data'
 import { levelOf } from './levels'
 import { fmtKun } from './Card'
@@ -32,15 +33,18 @@ const radical = (ch: string) => KANJI[ch].tree.kids.find(t => t.radical)?.el
 const sameRadical = (a: string, b: string) => !!radical(a) && radical(a) === radical(b)
 
 /** The right keyword and three others that cannot be mistaken for synonyms of it. */
-export function meaningOptions(ch: string): string[] {
+export function meaningOptions(ch: string, language: StudyLanguage = 'en'): string[] {
+  const labels = (c: string) => localizeStudy(KANJI[c].keyword, language).toLowerCase().split(';').map(s => s.trim().replace(/[.!?]+$/, ''))
+  const used = new Set(labels(ch))
   const mine = new Set(said(ch).flatMap(words))
   const out = [ch]
   for (const c of rivals(ch, true)) {
-    const o = KANJI[c]
     if (sameRadical(c, ch)) continue
     if (out.length === 4) break
-    if (out.some(x => KANJI[x].keyword === o.keyword) || said(c).flatMap(words).some(w => mine.has(w))) continue
+    const choices = labels(c)
+    if (choices.some(choice => used.has(choice)) || said(c).flatMap(words).some(w => mine.has(w))) continue
     out.push(c)
+    for (const choice of choices) used.add(choice)
   }
   return shuffle(out)
 }
@@ -69,13 +73,15 @@ export function Profile({ ch, cols }: { ch: string; cols?: boolean }) {
 }
 
 /** Ask the meaning among 4, then the reading among 4; a part is asked its meaning only. */
-export function Quiz({ el, onDone, unknown = 'new to me' }: { el: string; onDone: (r: Result) => void; unknown?: string }) {
+export function Quiz({ el, onDone, unknown }: { el: string; onDone: (r: Result) => void; unknown?: string }) {
+  const { t, study, language } = useLocale()
   const k = KANJI[el]
   const [meaning, setMeaning] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>(null)  // the option just picked, shown right or wrong for a moment
-  const opts = useMemo(() => k ? { m: meaningOptions(el), r: readingOptions(el) } : null, [el])
+  const meanings = useMemo(() => k ? meaningOptions(el, language) : [], [el, language])
+  const readings = useMemo(() => k ? readingOptions(el) : [], [el])
   const stage = meaning === null ? 'meaning' : 'reading'
-  const list = opts ? (stage === 'meaning' ? opts.m : opts.r) : []
+  const list = stage === 'meaning' ? meanings : readings
   const t0 = useRef(Date.now())
   const ms = useRef<number[]>([])
   const pick = (c: string | null) => {
@@ -88,10 +94,10 @@ export function Quiz({ el, onDone, unknown = 'new to me' }: { el: string; onDone
   }
   const go = (c: string | null) => {
     if (stage === 'meaning') {
-      if (c === null) return onDone({ meaning: null, reading: null, picked: [], options: [opts!.m], ms: ms.current })
+      if (c === null) return onDone({ meaning: null, reading: null, picked: [], options: [meanings], ms: ms.current })
       setMeaning(c)
       t0.current = Date.now()
-    } else onDone({ meaning: meaning === el, reading: c === null ? null : c === el, picked: [meaning!, ...(c ? [c] : [])], options: [opts!.m, opts!.r], ms: ms.current })
+    } else onDone({ meaning: meaning === el, reading: c === null ? null : c === el, picked: [meaning!, ...(c ? [c] : [])], options: [meanings, readings], ms: ms.current })
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -106,19 +112,19 @@ export function Quiz({ el, onDone, unknown = 'new to me' }: { el: string; onDone
   return (
     <div className="quiz">
       <div className="prompt"><Animated key={el} el={el} /></div>
-      <p className="sub">{stage === 'meaning' ? 'What does it mean?' : 'How is it read?'}</p>
+      <p className="sub">{stage === 'meaning' ? t('What does it mean?', 'Chữ kanji này có nghĩa gì?') : t('How is it read?', 'Chữ này đọc thế nào trong tiếng Nhật?')}</p>
       {/* a new question, new buttons: one kept from the meaning question (the right answer is in both) would stay
           focused, and on a phone lit as if touched: the right reading, marked before any answer */}
       <div className="choices" key={stage}>
         {list.map((c, i) => (
           <button key={c} className={'choice' + (flash && c === el ? ' right' : flash === c ? ' wrong' : '')} onClick={() => pick(c)}>
             <span className="n">{i + 1}</span>
-            {stage === 'meaning' ? <span className="kw">{KANJI[c].keyword}</span> : <Profile ch={c} cols />}
+            {stage === 'meaning' ? <span className="kw">{study(KANJI[c].keyword)}</span> : <Profile ch={c} cols />}
           </button>
         ))}
         <button className="choice unknown" onClick={() => pick(null)}>
           <span className="n">0</span>
-          <span className="kw">{stage === 'meaning' ? unknown : 'not sure'}</span>
+          <span className="kw">{stage === 'meaning' ? unknown ?? t('new to me', 'Tôi chưa biết') : t('not sure', 'Tôi không chắc')}</span>
         </button>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useLocale } from './studyLanguage'
 import { KANJI } from './data'
 import { answer, weakest } from './srs'
 import { Card, Glyph } from './Card'
@@ -14,6 +15,7 @@ import type { Item } from './Learn'
  * Either way the meaning and the reading are answered for apart, each moving its own memory. A part is shown and graded
  * by the learner. A kanji answered, a part shown: its card, whole, as when it was new. */
 export function Review({ id, byWord, store, open, autoSpeak, done }: Item & { id: string; byWord: boolean }) {
+  const { t } = useLocale()
   const word = useMemo(() => byWord ? reviewWord(store, id) : undefined, [id, byWord])
   const [res, setRes] = useState<Result | null>(null)
   const [shown, setShown] = useState(false)
@@ -35,20 +37,20 @@ export function Review({ id, byWord, store, open, autoSpeak, done }: Item & { id
   })
   const card = store.cards[id]
   if (k && word) return <div className="review"><WordQuiz el={id} w={word} card={card} open={open} autoSpeak={autoSpeak} onDone={grade} /></div>
-  if (k && !res) return <div className="review"><Quiz el={id} unknown="forgot" onDone={r => { track('quiz', { in: 'review', el: id, ...r, card, p: weakest(card, Date.now()) }); setRes(r) }} /></div>
+  if (k && !res) return <div className="review"><Quiz el={id} unknown={t("forgot", "Tôi quên rồi")} onDone={r => { track('quiz', { in: 'review', el: id, ...r, card, p: weakest(card, Date.now()) }); setRes(r) }} /></div>
   if (!k && !shown) return (
     <div className="review">
       <div className="prompt"><Glyph el={id} /></div>
-      <button className="next" onClick={() => setShown(true)}>show <span className="key">space</span></button>
+      <button className="next" onClick={() => setShown(true)}>{t('show', 'Xem đáp án')} <span className="key">{t('space', 'phím cách')}</span></button>
     </div>
   )
   return (
     <>
       <div className="revealed"><Card el={id} store={store} open={open} autoSpeak={autoSpeak} got={res ?? undefined} /></div>
       <div className="actions">
-        {k ? <button className={'next ' + (passed ? 'good' : 'bad')} onClick={next}>next <span className="key">↵</span></button> : <>
-          <button className="next bad" onClick={() => grade(false)}>again <span className="key">1</span></button>
-          <button className="next good" onClick={() => grade(true)}>knew it <span className="key">2</span></button>
+        {k ? <button className={'next ' + (passed ? 'good' : 'bad')} onClick={next}>{t('next', 'Tiếp tục')} <span className="key">↵</span></button> : <>
+          <button className="next bad" onClick={() => grade(false)}>{t('again', 'Cần ôn lại')} <span className="key">1</span></button>
+          <button className="next good" onClick={() => grade(true)}>{t('knew it', 'Tôi nhớ')} <span className="key">2</span></button>
         </>}
       </div>
     </>

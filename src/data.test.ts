@@ -15,6 +15,12 @@ describe('data', () => {
     expect(KANJI['明'].sum).toEqual(['日', '月'])
     expect(KANJI['照'].sum).toEqual(['昭', '灬'])
   })
+  it('has Sino-Vietnamese readings for jōyō kanji, including Japanese variants', () => {
+    expect(Object.keys(KANJI).filter(ch => !KANJI[ch].sinoVietnamese?.length)).toEqual([])
+    expect(KANJI['日'].sinoVietnamese).toEqual(['nhật'])
+    expect(KANJI['桜'].sinoVietnamese).toEqual(['anh'])
+    expect(KANJI['𠮟'].sinoVietnamese).toContain('sất')
+  })
   it('counts strokes the parts leave out', () => {
     expect(extraStrokes(KANJI['白'].tree)).toBe(1)  // 日 + 1 stroke
     expect(extraStrokes(KANJI['明'].tree)).toBe(0)

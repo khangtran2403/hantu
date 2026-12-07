@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import './data/faces.css'
 import FACES from './data/faces.json'
+import { useLocale } from './studyLanguage'
 import { hideTip, showTip } from './Card'
 import { hovers, tapped } from './pointer'
 
@@ -10,6 +11,9 @@ import { hovers, tapped } from './pointer'
  * (build_faces in build_data.py), the same on every device. A face is shown once its file for this character is
  * here, and only if it has the character: a part that is no character of its own is in few of them, or none. */
 export function Faces({ el }: { el: string }) {
+  const { t } = useLocale()
+  const names: Record<string, string> = { mincho: 'Minchō', gothic: 'Gothic', textbook: 'sách giáo khoa', 'round gothic': 'Gothic nét tròn', marker: 'bút dạ', brush: 'bút lông' }
+  const font = (kind: string) => t(`${kind} font`, `kiểu chữ ${names[kind] ?? kind}`)
   const mine = FACES.filter(f => !f.lacks.includes(el))
   const [here, setHere] = useState<string[]>([])
   useEffect(() => {
@@ -21,12 +25,12 @@ export function Faces({ el }: { el: string }) {
   if ([...el].length !== 1 || !mine.length) return null
   const show = (e: React.SyntheticEvent<HTMLSpanElement>, f: typeof FACES[number], tap: boolean) => {
     const r = e.currentTarget.getBoundingClientRect()
-    showTip({ c: el, face: `"kanly-${f.id}"`, sense: f.kind + ' font', reading: f.name, at: e.currentTarget, x: r.left + r.width / 2, y: r.top, below: r.bottom, tap })
+    showTip({ c: el, face: `"kanly-${f.id}"`, sense: font(f.kind), reading: f.name, at: e.currentTarget, x: r.left + r.width / 2, y: r.top, below: r.bottom, tap })
   }
   return (
     <div className="faces">
       {mine.map(f => <span key={f.id} style={{ fontFamily: `"kanly-${f.id}"`, visibility: here.includes(f.id) ? 'visible' : 'hidden' }}
-        role="img" aria-label={`${el} in a ${f.kind} font, ${f.name}`}
+        role="img" aria-label={`${el}, ${font(f.kind)}, ${f.name}`}
         onPointerEnter={e => { if (hovers(e)) show(e, f, false) }} onPointerLeave={e => { if (hovers(e)) hideTip() }} onClick={e => { if (tapped()) show(e, f, true) }}>{el}</span>)}
     </div>
   )
