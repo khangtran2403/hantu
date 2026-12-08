@@ -2,9 +2,11 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const pagesBase = process.env.PAGES_BASE_PATH ?? '/hantu'
+
 // Fixed port: progress lives in localStorage, which is per origin (port included).
 export default defineConfig(({ command, isPreview }) => ({
-  base: command === 'build' || isPreview ? '/kanly/' : '/',  // preview serves the build as the site does
+  base: command === 'build' || isPreview ? `${pagesBase.replace(/\/$/, '')}/` : '/',
   plugins: [react(), VitePWA({
     // installable on a phone, and working offline: everything, the data too, is kept by a service worker.
     // A new version is fetched in the background and applied between cards (src/update.ts), not mid-question.

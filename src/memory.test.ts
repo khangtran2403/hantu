@@ -119,6 +119,7 @@ it('a card comes up as its recall falls to the asking point, and long before tha
   expect(Q_BEST).toBeLessThan(0.25)
   expect(lnCard(0.01, Q_ASK)).toBeCloseTo(lnNew(0.01, 1, 1), 6)       // at its moment: as much as a new kanji written as often
   expect(lnCard(0.01, 0.005)).toBeLessThan(lnNew(0.01 / 50, 1, 1))    // long before it: not even against one 50 times rarer
+  expect(lnCard(1, Q_MIN / 2)).toBeGreaterThan(-Infinity)  // next excludes the card even though it has a finite weight
 })
 
 it('remembers a kanji\'s meaning and its reading apart, each moved by its own answer', () => {
@@ -155,22 +156,19 @@ it('remembers a kanji\'s meaning and its reading apart, each moved by its own an
   expect(marks(part, '亻')).toBe('known')
 })
 
-it('does not ask again what was just answered right: who knows every kanji shown runs out of questions, not into a loop', () => {
-  for (const l of LEVELS) {
-    let s = startAt({ cards: {}, log: [] }, l), now = 0, last = ''
-    for (let i = 0; i < 80; i++) {
-      const a = ask(s, now)
-      if (!a) break
-      expect(a.el, l.label).not.toBe(last)
-      last = a.el
-      s = a.kind === 'new' ? meet(s, a.el, now, true, true, KANJI[a.el] ? update(s, a.el, true, true) : {}, pOf(s, a.el)) : answer(s, a.el, true, true, now)
-      now += 20_000
-    }
-    // a card surely remembered is not asked, whatever else there is; a day later it may be
-    const known = Object.keys(s.cards)[0]
-    expect(next(s, now, 0, { fresh: false, card: id => id === known })).toBeUndefined()
-    expect(lnCard(1, Q_MIN / 2)).toBeGreaterThan(-Infinity)  // put off by a factor only: it is next that leaves it out
+it.each(LEVELS)('does not immediately repeat a correctly answered item when starting at $label', l => {
+  let s = startAt({ cards: {}, log: [] }, l), now = 0, last = ''
+  for (let i = 0; i < 80; i++) {
+    const a = ask(s, now)
+    if (!a) break
+    expect(a.el).not.toBe(last)
+    last = a.el
+    s = a.kind === 'new' ? meet(s, a.el, now, true, true, KANJI[a.el] ? update(s, a.el, true, true) : {}, pOf(s, a.el)) : answer(s, a.el, true, true, now)
+    now += 20_000
   }
+  // A card that is still well remembered stays out of the queue even when nothing else is available.
+  const known = Object.keys(s.cards)[0]
+  expect(next(s, now, 0, { fresh: false, card: id => id === known })).toBeUndefined()
 })
 
 it('a card missed again and again is asked at longer and longer waits, and new kanji keep coming', () => {

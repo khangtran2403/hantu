@@ -34,9 +34,12 @@ jobs:
           key: raw-${{ hashFiles('data/sources.json') }}
           restore-keys: raw-
       - run: pnpm install --frozen-lockfile
+      - uses: actions/configure-pages@v6
+        id: pages
       # the same steps scripts/verify.sh runs on a clean checkout before every commit
       - run: pnpm run check
         env:
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
           VITE_POSTHOG_KEY: ${{ vars.POSTHOG_PROJECT_TOKEN }}
           VITE_BUILD: ${{ github.sha }}
       - uses: actions/upload-pages-artifact@v3
