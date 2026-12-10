@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import { COMP, KANJI } from './data'
 import { rank } from './Browse'
+import words from './data/words.json'
+import type { Entry } from './tokens'
+import { findVocabulary, indexVocabulary } from './vocabulary'
 
 const ALL = [...Object.keys(KANJI), ...Object.keys(COMP).filter(el => !KANJI[el])]
 /** What a search finds, best first (ties in the order of the data). */
@@ -26,9 +29,33 @@ it('finds a kanji by meaning: the card\'s own, the dictionary\'s, a phrase; a fu
 it('finds localized meanings and Hán Việt readings in Vietnamese mode', () => {
   expect(rank('日', 'mặt trời', 'vi')).toBe(5)
   expect(rank('日', 'nhật', 'vi')).toBe(5)
+  expect(rank('日', 'nhat', 'vi')).toBe(4)
   expect(rank('明', 'minh', 'vi')).toBe(5)
   expect(rank('明', 'めい', 'vi')).toBe(4)
   expect(rank('日', 'mặt trời')).toBe(0)
+})
+
+const vocabulary = indexVocabulary(words as Entry[])
+
+it('finds words by their Hán Việt readings, including alternate and unaccented readings', () => {
+  for (const [query, word, reading] of [
+    ['NHẬT BẢN', '日本', 'nhật bản'],
+    ['nhat-bon', '日本', 'nhật bổn'],
+    ['do thu quan', '図書館', 'đồ thư quán'],
+    ['dien xa', '電車', 'điện xa'],
+    ['quoc quoc', '国々', 'quốc quốc'],
+  ]) {
+    expect(findVocabulary(vocabulary, query), query).toContainEqual(expect.objectContaining({
+      entry: expect.arrayContaining([word]), sinoVietnamese: reading,
+    }))
+  }
+  expect(findVocabulary(vocabulary, 'nhật xyzzy')).toEqual([])
+})
+
+it('finds words by a Vietnamese definition or their exact Japanese spelling', () => {
+  for (const query of ['thư viện', 'thu vien', '図書館']) {
+    expect(findVocabulary(vocabulary, query)[0].entry.slice(0, 2)).toEqual(['図書館', 'としょかん'])
+  }
 })
 
 it('finds a kanji by reading, in kana or romaji, whole readings before longer ones', () => {

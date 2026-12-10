@@ -5,22 +5,11 @@ import type { Store } from './srs'
 import { standing } from './levels'
 import { KanjiTip, WordTip, mainReadings } from './Card'
 import { index, isHan, tokenize, type Entry, type Token } from './tokens'
+import { asWord } from './vocabulary'
 
 const SAMPLE = `日本は東アジアにある島国で、首都は東京です。人口は約一億二千万人で、多くの人が大きな都市に住んでいます。春には桜が咲き、秋には山の木の葉が赤や黄色に変わります。`
 
 type Furigana = 'new' | 'all' | 'off'
-
-/** A word of the list as a kanji's card has it (furigana kanji by kanji, what each kanji means in it); one on no card
- * with its reading over the kanji before its last kana. */
-function asWord([w, r, g, vi]: Entry): Word {
-  for (const c of w) {
-    const hit = KANJI[c]?.words.find(x => x.w === w && x.r === r)
-    if (hit) return hit
-  }
-  const tail = w.match(/[ぁ-ゖ]+$/)?.[0] ?? ''
-  const cut = !!tail && r.endsWith(tail) && r.length > tail.length
-  return { w, r, g, vi, reading: '', f: 0, furigana: cut ? [[w.slice(0, -tail.length), r.slice(0, -tail.length)], [tail, '']] : [[w, r]] }
-}
 
 /** Each character apart, so that a click says which kanji it was on. */
 const Chars = ({ text }: { text: string }) => <>{[...text].map((c, i) => <span key={i} className="c">{c}</span>)}</>

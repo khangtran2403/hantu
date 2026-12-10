@@ -255,6 +255,14 @@ nav button[aria-current=page] { text-decoration: underline; text-underline-offse
 @media (max-width: 560px) { .controls { flex-wrap: wrap; } .controls .search { flex-basis: 100%; max-width: none; } }
 @media (hover: none) and (pointer: coarse) { select { font-size: 16px; } }
 .browse .none { margin-top: 16px; }
+.vocabulary-results { margin-top: 16px; }
+.vocabulary-results h2 { font-size: 15px; }
+.vocabulary-results ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 6px; }
+.search-word { display: grid; gap: 2px; width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: 13px; }
+.vocabulary-results .search-word { height: 100%; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 8px; padding: 6px 10px; }
+.search-word:hover .search-word-jp { color: var(--accent); }
+.search-word-jp { font: 17px var(--jp); }
+.search-word-jp span, .search-word-han { font-size: 12px; color: var(--muted); }
 /* a thing on or off is a switch (a mark of the legend, a kind of question); a choice from a list is a dropdown showing its
    current value as text on a line, as the search field is, not a grey box */
 select { font: 13px system-ui, sans-serif; color: var(--ink); -webkit-appearance: none; appearance: none; border: 0; border-bottom: 1.5px solid var(--faint); border-radius: 0; padding: 4px 20px 4px 2px; min-width: 0; cursor: pointer;
@@ -618,11 +626,11 @@ main:has(> .graph-wrap) { max-width: none; }
    and selected in it, though in nothing else here (Safari takes no typing where user-select is none) */
 .graph-bar .find { position: relative; flex: 0 1 170px; min-width: 110px; }
 .graph-bar .search { width: 100%; font-size: 14px; padding: 4px 2px; -webkit-user-select: text; user-select: text; }
-.graph-bar .found { position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; display: flex; flex-direction: column; min-width: 100%; padding: 4px 0;
-  border-radius: 10px; background: var(--float); box-shadow: var(--float-shadow); white-space: nowrap; }
-.graph-bar .found button { text-align: left; padding: 4px 12px; font-size: 14px; }
+.graph-bar .found { position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; display: flex; flex-direction: column; min-width: 100%; max-width: min(360px, calc(100vw - 32px)); max-height: min(420px, 60vh); overflow: auto; padding: 4px 0;
+  border-radius: 10px; background: var(--float); box-shadow: var(--float-shadow); }
+.graph-bar .found button { flex-shrink: 0; text-align: left; padding: 4px 12px; font-size: 14px; overflow-wrap: anywhere; }
 .graph-bar .found button b { font-weight: 400; font-size: 20px; margin-right: 6px; }
-.graph-bar .found button:first-child, .graph-bar .found button:focus-visible { color: var(--accent); }  /* the one Enter takes */
+.graph-bar .found button[aria-selected=true], .graph-bar .found button:focus-visible { color: var(--accent); background: var(--paper); }
 @media (hover: hover) { .graph-bar .found button:hover { color: var(--accent); } }
 .graph-bar .found .sub { padding: 4px 12px; }
 /* a narrow window: the field has a row of its own (beside it the node shown and the way back had no room left), in type

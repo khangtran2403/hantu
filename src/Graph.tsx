@@ -1,7 +1,8 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { COMP, KANJI, ORDER, POS, gloss } from './data'
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { COMP, KANJI, ORDER, POS, gloss, type Word } from './data'
 import { useLocale } from './studyLanguage'
-import { rank } from './Browse'
+import { rank, VocabularyLabel } from './Browse'
+import { asWord, useVocabularySearch, vietnameseQuery, vocabularyKey, type VocabularyMatch } from './vocabulary'
 import type { Store } from './srs'
 import { standing } from './levels'
 import { STROKES, treeOf } from './Card'
@@ -337,7 +338,7 @@ const Scene = memo(function Scene({ view, store, hot, focus }: { view: View; sto
 
 type Tip = { x: number; y: number; node?: N; link?: L; ends?: N; leaf?: string }
 
-export function Graph({ store, open }: { store: Store; open: (el: string) => void }) {
+export function Graph({ store, open }: { store: Store; open: (el: string, word?: Word) => void }) {
   const { t, study, language } = useLocale()
   const positions = language === 'vi' ? PLACE_VI : PLACE
   const [focus, setFocus] = useState<string | null>(null)
@@ -455,12 +456,33 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
   }
   // a click shows the node's own graph; a click on the node whose graph it is opens its card, as "its card" in the bar does
   const click = (id: string) => id === focus ? open(id) : see(id)
-  // found by what is typed, as in the kanji tab (rank in Browse.tsx): the best answers first, the first few. One chosen
-  // is shown in the graph, never as a card: its own graph, which for a kanji nothing is built from is all it is built
-  // from (around). Its card is one click further, on its tile or on "its card" in the bar
   const [q, setQ] = useState('')
+  const [cursor, setCursor] = useState(0)
+  const listId = useId()
+  const { matches, pending } = useVocabularySearch(q)
   const found = useMemo(() => q.trim() ? ORDER.map(el => [el, rank(el, q, language)] as const).filter(([, r]) => r > 0).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([el]) => el) : [], [q, language])
-  const pick = (el: string) => { track('search', { q: q.trim().slice(0, 40), el, in: 'graph' }); setQ(''); see(el) }
+  type Option = { el: string } | { match: VocabularyMatch }
+  const words = matches.slice(0, found.length ? 4 : 8).map(match => ({ match }))
+  const characters = found.slice(0, 8 - words.length).map(el => ({ el }))
+  const options: Option[] = vietnameseQuery(q).includes(' ') ? [...words, ...characters] : [...characters, ...words]
+  const selected = Math.min(cursor, options.length - 1)
+  const activeId = selected >= 0 ? `${listId}-${selected}` : undefined
+  useEffect(() => {
+    if (activeId && cursor) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' })
+  }, [activeId, cursor])
+
+  const pick = (option: Option) => {
+    setQ('')
+    setCursor(0)
+    if ('el' in option) {
+      track('search', { q: q.trim().slice(0, 40), el: option.el, in: 'graph' })
+      see(option.el)
+    } else {
+      const { match } = option
+      track('search', { q: q.trim().slice(0, 40), el: match.kanji, in: 'graph' })
+      open(match.kanji, asWord(match.entry))
+    }
+  }
   const hot = tip?.node?.id ?? tip?.ends?.id ?? tip?.leaf ?? null
   // what the pointer rests on for half a second or more, logged as a card's tooltip is
   useEffect(() => {
@@ -472,18 +494,41 @@ export function Graph({ store, open }: { store: Store; open: (el: string) => voi
   return (
     <div className="graph-wrap">
       <div className="graph-bar">
-        <span className="find">
-          <input className="search" placeholder={t('find: 日, sun, にち', 'Tìm: 日, mặt trời, nhật, にち')} value={q} onChange={e => setQ(e.target.value)} onBlur={() => setQ('')}
-            autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="search" aria-label={t('Find a part or kanji by character, meaning or reading', 'Tìm thành phần hoặc kanji theo mặt chữ, nghĩa hoặc cách đọc')}
-            onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && found[0]) pick(found[0]); else if (e.key === 'Escape') e.currentTarget.blur() }} />
-          {q.trim() && (
-            <span className="found" role="listbox">
-              {/* chosen as the press lands: a click would come after the field has lost the focus and emptied the list */}
-              {found.map(el => <button key={el} role="option" aria-selected={false} className={KANJI[el] ? '' : 'part'} onPointerDown={e => { e.preventDefault(); pick(el) }}><b className="jp">{glyph(el)}</b> {study(gloss(el))}</button>)}
-              {!found.length && <span className="sub small">{t('nothing found', 'không tìm thấy')}</span>}
-            </span>
+        <search className="find">
+          <input className="search" role="combobox" aria-autocomplete="list" aria-expanded={options.length > 0}
+            aria-controls={options.length ? listId : undefined} aria-activedescendant={activeId}
+            placeholder={t('Find: 日, nhật bản', 'Tìm: 日, nhật bản')} value={q}
+            onChange={e => { setQ(e.target.value); setCursor(0) }} onBlur={() => { setQ(''); setCursor(0) }}
+            autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="search"
+            aria-label={t('Search the graph for kanji, parts or vocabulary', 'Tìm kanji, thành phần hoặc từ vựng trong sơ đồ')}
+            onKeyDown={e => {
+              e.stopPropagation()
+              if (e.nativeEvent.isComposing) return
+              if (e.key === 'Escape') { setQ(''); setCursor(0); return }
+              if (selected < 0) return
+              if (e.key === 'Enter') { e.preventDefault(); pick(options[selected]); return }
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault()
+                setCursor(Math.max(0, Math.min(options.length - 1, selected + (e.key === 'ArrowDown' ? 1 : -1))))
+              }
+            }} />
+          {options.length > 0 ? (
+            <div className="found" role="listbox" id={listId} aria-label={t('Search results', 'Kết quả tìm kiếm')}>
+              {options.map((option, i) => (
+                <button type="button" key={'el' in option ? option.el : vocabularyKey(option.match.entry)}
+                  role="option" id={`${listId}-${i}`} aria-selected={i === selected} tabIndex={-1}
+                  className={'match' in option ? 'search-word' : KANJI[option.el] ? undefined : 'part'}
+                  onPointerDown={e => e.preventDefault()} onClick={() => pick(option)}>
+                  {'el' in option ? <><b className="jp" lang="ja">{glyph(option.el)}</b> {study(gloss(option.el))}</>
+                    : <VocabularyLabel match={option.match} language={language} />}
+                </button>
+              ))}
+            </div>
+          ) : q.trim() && (
+            <div className="found" role="status"><span className="sub small">{pending
+              ? t('Loading vocabulary…', 'Đang tải từ vựng…') : t('nothing found', 'không tìm thấy')}</span></div>
           )}
-        </span>
+        </search>
         <span className="slot">
           {focus
             ? <><button className="sel" onClick={() => open(focus)}><b className="jp">{glyph(focus)}</b> {study(gloss(focus))}</button><button className="go" onClick={() => open(focus)}>{t('its card', 'mở thẻ')}</button><button className="go" onClick={() => see(null)}>{t('back', 'quay lại')}<span className="long">{t(' to the whole graph', ' sơ đồ tổng thể')}</span></button></>
